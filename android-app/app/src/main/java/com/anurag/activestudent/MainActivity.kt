@@ -79,10 +79,6 @@ private fun ActiveStudentRoot() {
     val authState by authVm.uiState.collectAsState()
     var showRegister by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        authVm.checkPendingAuth()
-    }
-
     when {
         authState.isInitializing -> {
             Box(
@@ -111,9 +107,6 @@ private fun ActiveStudentRoot() {
                     onGoogleSignInToken = { token, name, email ->
                         authVm.signInWithGoogle(token, name, email)
                     },
-                    onGoogleSignInOAuth = { activity ->
-                        authVm.signInWithGoogle(activity)
-                    },
                     onGoogleSignInError = { err ->
                         authVm.onGoogleSignInError(err)
                     },
@@ -126,9 +119,6 @@ private fun ActiveStudentRoot() {
                     onSignIn = { email, pass -> authVm.signIn(email, pass) },
                     onGoogleSignInToken = { token, name, email ->
                         authVm.signInWithGoogle(token, name, email)
-                    },
-                    onGoogleSignInOAuth = { activity ->
-                        authVm.signInWithGoogle(activity)
                     },
                     onGoogleSignInError = { err ->
                         authVm.onGoogleSignInError(err)

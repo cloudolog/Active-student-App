@@ -1,6 +1,5 @@
 package com.anurag.activestudent.ui.auth
 
-import android.app.Activity
 import androidx.lifecycle.ViewModel
 import com.anurag.activestudent.data.FirebaseRepo
 import com.anurag.activestudent.data.UserProfile
@@ -11,7 +10,6 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -158,31 +156,6 @@ class AuthViewModel : ViewModel() {
                     it.copy(isLoading = false, errorMessage = mapFirebaseAuthError(ex))
                 }
             }
-    }
-
-    fun checkPendingAuth() {
-        val pending = auth.pendingAuthResult ?: return
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        pending
-            .addOnSuccessListener { result -> handleGoogleAuthSuccess(result.user) }
-            .addOnFailureListener { ex -> handleGoogleAuthFailure(ex) }
-    }
-
-    fun signInWithGoogle(activity: Activity) {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
-        val provider = OAuthProvider.newBuilder("google.com")
-        provider.addCustomParameters(mapOf("prompt" to "select_account"))
-
-        val pending = auth.pendingAuthResult
-        if (pending != null) {
-            pending
-                .addOnSuccessListener { result -> handleGoogleAuthSuccess(result.user) }
-                .addOnFailureListener { ex -> handleGoogleAuthFailure(ex) }
-        } else {
-            auth.startActivityForSignInWithProvider(activity, provider.build())
-                .addOnSuccessListener { result -> handleGoogleAuthSuccess(result.user) }
-                .addOnFailureListener { ex -> handleGoogleAuthFailure(ex) }
-        }
     }
 
     private fun handleGoogleAuthSuccess(fbUser: FirebaseUser?) {

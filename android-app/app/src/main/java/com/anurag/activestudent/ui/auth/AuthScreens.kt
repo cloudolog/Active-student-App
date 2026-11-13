@@ -176,59 +176,68 @@ fun GoogleSignInButton(
 @Composable
 fun rememberGoogleSignInLauncher(
     onTokenReceived: (idToken: String, displayName: String?, email: String?) -> Unit,
-    onOAuthFallback: (Activity) -> Unit,
     onError: (String) -> Unit
 ): (Activity) -> Unit {
-    val activity = LocalContext.current as? Activity
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        var tokenReceived = false
-        if (result.data != null) {
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            try {
-                val account = task.getResult(ApiException::class.java)
-                val idToken = account?.idToken
-                if (!idToken.isNullOrBlank()) {
-                    tokenReceived = true
-                    onTokenReceived(idToken, account.displayName, account.email)
-                }
-            } catch (e: ApiException) {
-                if (e.statusCode == CommonStatusCodes.CANCELED || e.statusCode == 12501) {
-                    // User explicitly dismissed the picker
-                    return@rememberLauncherForActivityResult
-                }
-                // Play Services error: fall back to OAuthProvider
-                if (activity != null) {
-                    onOAuthFallback(activity)
-                    return@rememberLauncherForActivityResult
-                }
-            }
+        if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
+            return@rememberLauncherForActivityResult
         }
-        if (!tokenReceived) {
-            // Native picker did not yield a token (e.g. outdated Play Services on emulator): fall back to OAuth
-            if (activity != null) {
-                onOAuthFallback(activity)
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account?.idToken
+            if (!idToken.isNullOrBlank()) {
+                onTokenReceived(idToken, account.displayName, account.email)
+            } else {
+                onError("Google Sign-In did not return a valid authentication token.")
             }
+        } catch (e: ApiException) {
+            when (e.statusCode) {
+                CommonStatusCodes.CANCELED, 12501 -> {
+                    // User dismissed the dialog; do nothing
+                }
+                CommonStatusCodes.NETWORK_ERROR, 7 -> {
+                    onError("Network error connecting to Google. Please check your internet connection.")
+                }
+                CommonStatusCodes.DEVELOPER_ERROR, 10 -> {
+                    onError("Google Sign-In configuration error (Code 10). Please verify app SHA-1 in Firebase Console.")
+                }
+                12500 -> {
+                    onError("Google Sign-In failed (Code 12500). Please ensure Google Play Services is updated.")
+                }
+                else -> {
+                    onError("Google Sign-In error (${e.statusCode}): ${e.localizedMessage ?: "Authentication failed."}")
+                }
+            }
+        } catch (t: Throwable) {
+            onError(t.localizedMessage ?: "Google Sign-In failed.")
         }
     }
 
     return { act ->
         val gmsStatus = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(act)
-        if (gmsStatus == ConnectionResult.SUCCESS) {
+        if (gmsStatus != ConnectionResult.SUCCESS) {
+            onError("Google Play Services is not available or needs to be updated on this device.")
+        } else {
             try {
                 val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                     .requestIdToken(FirebaseRepo.GOOGLE_WEB_CLIENT_ID)
                     .requestEmail()
                     .build()
                 val client = GoogleSignIn.getClient(act, gso)
-                launcher.launch(client.signInIntent)
+                // Clear any stale cached session so the account chooser dialog is always shown cleanly
+                client.signOut().addOnCompleteListener {
+                    try {
+                        launcher.launch(client.signInIntent)
+                    } catch (t: Throwable) {
+                        onError("Could not open Google account picker: ${t.localizedMessage}")
+                    }
+                }
             } catch (t: Throwable) {
-                onOAuthFallback(act)
+                onError("Could not initialize Google Sign-In: ${t.localizedMessage}")
             }
-        } else {
-            // Google Play Services missing or outdated: use OAuthProvider in Chrome Custom Tabs
-            onOAuthFallback(act)
         }
     }
 }
@@ -238,7 +247,6 @@ fun LoginScreen(
     uiState: AuthUiState,
     onSignIn: (String, String) -> Unit,
     onGoogleSignInToken: (String, String?, String?) -> Unit,
-    onGoogleSignInOAuth: (Activity) -> Unit,
     onGoogleSignInError: (String) -> Unit,
     onForgotPassword: (String) -> Unit,
     onNavigateToRegister: () -> Unit,
@@ -252,7 +260,6 @@ fun LoginScreen(
     val activity = context as? Activity
     val launchGoogleSignIn = rememberGoogleSignInLauncher(
         onTokenReceived = onGoogleSignInToken,
-        onOAuthFallback = onGoogleSignInOAuth,
         onError = onGoogleSignInError
     )
 
@@ -473,7 +480,6 @@ fun RegisterScreen(
     uiState: AuthUiState,
     onRegister: (String, String, String, String, String) -> Unit,
     onGoogleSignInToken: (String, String?, String?) -> Unit,
-    onGoogleSignInOAuth: (Activity) -> Unit,
     onGoogleSignInError: (String) -> Unit,
     onNavigateToLogin: () -> Unit,
     onDismissError: () -> Unit
@@ -489,7 +495,6 @@ fun RegisterScreen(
     val activity = context as? Activity
     val launchGoogleSignIn = rememberGoogleSignInLauncher(
         onTokenReceived = onGoogleSignInToken,
-        onOAuthFallback = onGoogleSignInOAuth,
         onError = onGoogleSignInError
     )
 
