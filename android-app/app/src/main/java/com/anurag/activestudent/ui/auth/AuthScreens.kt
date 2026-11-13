@@ -69,6 +69,12 @@ import com.anurag.activestudent.ui.theme.GreenSoft
 import com.anurag.activestudent.ui.theme.GreenSuccess
 import com.anurag.activestudent.ui.theme.TextMain
 import com.anurag.activestudent.ui.theme.TextMuted
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 
 @Composable
 fun GoogleLogo(modifier: Modifier = Modifier) {
@@ -168,10 +174,71 @@ fun GoogleSignInButton(
 }
 
 @Composable
+fun rememberGoogleSignInLauncher(
+    onTokenReceived: (idToken: String, displayName: String?, email: String?) -> Unit,
+    onOAuthFallback: (Activity) -> Unit,
+    onError: (String) -> Unit
+): (Activity) -> Unit {
+    val activity = LocalContext.current as? Activity
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        var tokenReceived = false
+        if (result.data != null) {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            try {
+                val account = task.getResult(ApiException::class.java)
+                val idToken = account?.idToken
+                if (!idToken.isNullOrBlank()) {
+                    tokenReceived = true
+                    onTokenReceived(idToken, account.displayName, account.email)
+                }
+            } catch (e: ApiException) {
+                if (e.statusCode == CommonStatusCodes.CANCELED || e.statusCode == 12501) {
+                    // User explicitly dismissed the picker
+                    return@rememberLauncherForActivityResult
+                }
+                // Play Services error: fall back to OAuthProvider
+                if (activity != null) {
+                    onOAuthFallback(activity)
+                    return@rememberLauncherForActivityResult
+                }
+            }
+        }
+        if (!tokenReceived) {
+            // Native picker did not yield a token (e.g. outdated Play Services on emulator): fall back to OAuth
+            if (activity != null) {
+                onOAuthFallback(activity)
+            }
+        }
+    }
+
+    return { act ->
+        val gmsStatus = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(act)
+        if (gmsStatus == ConnectionResult.SUCCESS) {
+            try {
+                val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                    .requestIdToken(FirebaseRepo.GOOGLE_WEB_CLIENT_ID)
+                    .requestEmail()
+                    .build()
+                val client = GoogleSignIn.getClient(act, gso)
+                launcher.launch(client.signInIntent)
+            } catch (t: Throwable) {
+                onOAuthFallback(act)
+            }
+        } else {
+            // Google Play Services missing or outdated: use OAuthProvider in Chrome Custom Tabs
+            onOAuthFallback(act)
+        }
+    }
+}
+
+@Composable
 fun LoginScreen(
     uiState: AuthUiState,
     onSignIn: (String, String) -> Unit,
-    onGoogleSignIn: (Activity) -> Unit,
+    onGoogleSignInToken: (String, String?, String?) -> Unit,
+    onGoogleSignInOAuth: (Activity) -> Unit,
     onGoogleSignInError: (String) -> Unit,
     onForgotPassword: (String) -> Unit,
     onNavigateToRegister: () -> Unit,
@@ -183,6 +250,11 @@ fun LoginScreen(
 
     val context = LocalContext.current
     val activity = context as? Activity
+    val launchGoogleSignIn = rememberGoogleSignInLauncher(
+        onTokenReceived = onGoogleSignInToken,
+        onOAuthFallback = onGoogleSignInOAuth,
+        onError = onGoogleSignInError
+    )
 
     Box(
         modifier = Modifier
@@ -233,7 +305,7 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Sign in with your @anurag.edu.in account",
+                    text = "Sign in with your Google or University account",
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -266,8 +338,8 @@ fun LoginScreen(
                 AppTextField(
                     value = email,
                     onValueChange = { email = it; if (!uiState.errorMessage.isNullOrBlank()) onDismissError() },
-                    label = "University Email",
-                    placeholder = "24eg105r65@anurag.edu.in",
+                    label = "Email Address",
+                    placeholder = "student@gmail.com or @anurag.edu.in",
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
@@ -369,7 +441,7 @@ fun LoginScreen(
                     onClick = {
                         onDismissError()
                         if (activity != null) {
-                            onGoogleSignIn(activity)
+                            launchGoogleSignIn(activity)
                         } else {
                             onGoogleSignInError("Unable to open Google sign-in window.")
                         }
@@ -400,7 +472,8 @@ fun LoginScreen(
 fun RegisterScreen(
     uiState: AuthUiState,
     onRegister: (String, String, String, String, String) -> Unit,
-    onGoogleSignIn: (Activity) -> Unit,
+    onGoogleSignInToken: (String, String?, String?) -> Unit,
+    onGoogleSignInOAuth: (Activity) -> Unit,
     onGoogleSignInError: (String) -> Unit,
     onNavigateToLogin: () -> Unit,
     onDismissError: () -> Unit
@@ -414,6 +487,11 @@ fun RegisterScreen(
 
     val context = LocalContext.current
     val activity = context as? Activity
+    val launchGoogleSignIn = rememberGoogleSignInLauncher(
+        onTokenReceived = onGoogleSignInToken,
+        onOAuthFallback = onGoogleSignInOAuth,
+        onError = onGoogleSignInError
+    )
 
     Box(
         modifier = Modifier
@@ -455,7 +533,7 @@ fun RegisterScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Join the Anurag University digital campus hub",
+                    text = "Join with your Google or University account",
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -484,7 +562,7 @@ fun RegisterScreen(
                 AppTextField(
                     value = rollNo,
                     onValueChange = { rollNo = it },
-                    label = "Roll No / College ID",
+                    label = "Roll No / College ID (Optional for Gmail)",
                     placeholder = "24EG105R65",
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Characters,
@@ -497,8 +575,8 @@ fun RegisterScreen(
                 AppTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = "University Email (@anurag.edu.in)",
-                    placeholder = "24eg105r65@anurag.edu.in",
+                    label = "Email Address",
+                    placeholder = "student@gmail.com or @anurag.edu.in",
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
@@ -602,7 +680,7 @@ fun RegisterScreen(
                     onClick = {
                         onDismissError()
                         if (activity != null) {
-                            onGoogleSignIn(activity)
+                            launchGoogleSignIn(activity)
                         } else {
                             onGoogleSignInError("Unable to open Google sign-in window.")
                         }

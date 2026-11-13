@@ -108,7 +108,10 @@ private fun ActiveStudentRoot() {
                     onRegister = { name, roll, email, pass, confirm ->
                         authVm.register(name, roll, email, pass, confirm)
                     },
-                    onGoogleSignIn = { activity ->
+                    onGoogleSignInToken = { token, name, email ->
+                        authVm.signInWithGoogle(token, name, email)
+                    },
+                    onGoogleSignInOAuth = { activity ->
                         authVm.signInWithGoogle(activity)
                     },
                     onGoogleSignInError = { err ->
@@ -121,7 +124,10 @@ private fun ActiveStudentRoot() {
                 LoginScreen(
                     uiState = authState,
                     onSignIn = { email, pass -> authVm.signIn(email, pass) },
-                    onGoogleSignIn = { activity ->
+                    onGoogleSignInToken = { token, name, email ->
+                        authVm.signInWithGoogle(token, name, email)
+                    },
+                    onGoogleSignInOAuth = { activity ->
                         authVm.signInWithGoogle(activity)
                     },
                     onGoogleSignInError = { err ->

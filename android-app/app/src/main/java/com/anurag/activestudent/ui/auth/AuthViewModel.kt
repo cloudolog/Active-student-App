@@ -53,6 +53,9 @@ class AuthViewModel : ViewModel() {
                 FirebaseRepo.isCanteenAdmin(email) -> "canteen_admin"
                 else -> "student"
             }
+            val defaultRoll = if (role.contains("admin")) "ADMIN"
+            else if (meta.shortRoll.isNotBlank()) email.substringBefore("@").uppercase(Locale.ROOT)
+            else email.substringBefore("@").replace(".", "").uppercase(Locale.ROOT).take(12)
 
             // Immediately set basic profile so navigation never blocks on Firestore
             _uiState.update {
@@ -64,9 +67,10 @@ class AuthViewModel : ViewModel() {
                         fullName = fallbackName,
                         email = email,
                         role = role,
-                        yearOfStudy = meta.yearOfStudy,
-                        section = meta.section,
-                        batch = meta.batch
+                        rollNo = defaultRoll,
+                        yearOfStudy = meta.yearOfStudy.ifBlank { "Student" },
+                        section = meta.section.ifBlank { "General" },
+                        batch = meta.batch.ifBlank { "2026" }
                     )
                 )
             }
@@ -120,10 +124,9 @@ class AuthViewModel : ViewModel() {
             _uiState.update { it.copy(errorMessage = "Please enter both email and password.") }
             return
         }
-        val isAdmin = FirebaseRepo.isAnyAdmin(email)
-        if (!email.endsWith("@anurag.edu.in") && !isAdmin) {
+        if (!email.contains("@") || !email.contains(".")) {
             _uiState.update {
-                it.copy(errorMessage = "Access restricted: Only @anurag.edu.in or authorized admin accounts are accepted.")
+                it.copy(errorMessage = "Please enter a valid email address.")
             }
             return
         }
@@ -190,20 +193,26 @@ class AuthViewModel : ViewModel() {
             return
         }
         val userEmail = fbUser.email.orEmpty().lowercase(Locale.ROOT)
-        val isAdmin = FirebaseRepo.isAnyAdmin(userEmail)
-        if (!userEmail.endsWith("@anurag.edu.in") && !isAdmin) {
+        if (!userEmail.contains("@") || !userEmail.contains(".")) {
             auth.signOut()
             _uiState.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = "Access restricted: Google account must be an @anurag.edu.in student email or an authorized administrator."
+                    errorMessage = "Please sign in with a valid Google account."
                 )
             }
             return
         }
 
+        val isAdmin = FirebaseRepo.isAnyAdmin(userEmail)
         val fallbackName = fbUser.displayName?.takeIf { it.isNotBlank() }
             ?: userEmail.substringBefore("@")
+                .split(".", "_", "-")
+                .joinToString(" ") { part ->
+                    part.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+                }
+                .ifBlank { "Student" }
+
         val meta = parseAnuragEmail(userEmail)
         val role = when {
             FirebaseRepo.isSuperAdmin(userEmail) -> "super_admin"
@@ -213,24 +222,27 @@ class AuthViewModel : ViewModel() {
             else -> "student"
         }
 
+        val rawPrefix = userEmail.substringBefore("@").replace(".", "").replace("-", "")
+        val derivedRoll = if (meta.shortRoll.isNotBlank()) {
+            userEmail.substringBefore("@").uppercase(Locale.ROOT)
+        } else if (isAdmin) {
+            "ADMIN"
+        } else {
+            rawPrefix.uppercase(Locale.ROOT).take(12).ifBlank { "STUDENT" }
+        }
+
         val userDoc = mutableMapOf<String, Any>(
             "email" to userEmail,
             "fullName" to fallbackName,
             "name" to fallbackName,
             "role" to role,
+            "rollNo" to derivedRoll,
+            "collegeId" to derivedRoll,
+            "yearOfStudy" to meta.yearOfStudy.ifBlank { "Student" },
+            "section" to meta.section.ifBlank { "General" },
+            "batch" to meta.batch.ifBlank { "2026" },
             "lastLogin" to Timestamp.now()
         )
-        if (meta.yearOfStudy.isNotBlank()) userDoc["yearOfStudy"] = meta.yearOfStudy
-        if (meta.section.isNotBlank()) userDoc["section"] = meta.section
-        if (meta.batch.isNotBlank()) userDoc["batch"] = meta.batch
-        val derivedRoll = userEmail.substringBefore("@").uppercase(Locale.ROOT)
-        if (meta.shortRoll.isNotBlank()) {
-            userDoc["rollNo"] = derivedRoll
-            userDoc["collegeId"] = derivedRoll
-        } else if (isAdmin) {
-            userDoc["rollNo"] = "ADMIN"
-            userDoc["collegeId"] = "ADMIN"
-        }
 
         db.collection("users").document(fbUser.uid)
             .set(userDoc, SetOptions.merge())
@@ -275,22 +287,22 @@ class AuthViewModel : ViewModel() {
         confirmPassword: String
     ) {
         val fullName = rawName.trim()
-        val rollNo = rawRollNo.trim().uppercase(Locale.ROOT)
         val email = rawEmail.trim().lowercase(Locale.ROOT)
         val isAdmin = FirebaseRepo.isAnyAdmin(email)
+        val rollNo = rawRollNo.trim().uppercase(Locale.ROOT)
+            .ifBlank {
+                if (isAdmin) "ADMIN"
+                else email.substringBefore("@").replace(".", "").uppercase(Locale.ROOT).take(12)
+            }
 
         when {
             fullName.length < 2 -> {
                 _uiState.update { it.copy(errorMessage = "Please enter your full name.") }
                 return
             }
-            rollNo.isBlank() && !isAdmin -> {
-                _uiState.update { it.copy(errorMessage = "Please enter your Roll Number / College ID.") }
-                return
-            }
-            !email.endsWith("@anurag.edu.in") && !isAdmin -> {
+            !email.contains("@") || !email.contains(".") -> {
                 _uiState.update {
-                    it.copy(errorMessage = "Signup restricted: Only @anurag.edu.in or authorized admin emails are accepted.")
+                    it.copy(errorMessage = "Please enter a valid email address (e.g. name@gmail.com).")
                 }
                 return
             }
@@ -330,17 +342,17 @@ class AuthViewModel : ViewModel() {
                 val userDoc = mapOf(
                     "fullName" to fullName,
                     "name" to fullName,
-                    "rollNo" to if (rollNo.isNotBlank()) rollNo else "ADMIN",
-                    "collegeId" to if (rollNo.isNotBlank()) rollNo else "ADMIN",
+                    "rollNo" to rollNo,
+                    "collegeId" to rollNo,
                     "email" to email,
                     "joinedAt" to Timestamp.now(),
                     "lastLogin" to Timestamp.now(),
                     "role" to role,
                     "hasVoted" to false,
-                    "batch" to meta.batch,
-                    "section" to meta.section,
-                    "yearOfStudy" to meta.yearOfStudy,
-                    "shortRoll" to meta.shortRoll
+                    "batch" to meta.batch.ifBlank { "2026" },
+                    "section" to meta.section.ifBlank { "General" },
+                    "yearOfStudy" to meta.yearOfStudy.ifBlank { "Student" },
+                    "shortRoll" to meta.shortRoll.ifBlank { rollNo.takeLast(4) }
                 )
 
                 db.collection("users").document(fbUser.uid)
@@ -352,9 +364,9 @@ class AuthViewModel : ViewModel() {
                                 user = state.user?.copy(
                                     fullName = fullName,
                                     rollNo = rollNo,
-                                    yearOfStudy = meta.yearOfStudy,
-                                    section = meta.section,
-                                    batch = meta.batch
+                                    yearOfStudy = meta.yearOfStudy.ifBlank { "Student" },
+                                    section = meta.section.ifBlank { "General" },
+                                    batch = meta.batch.ifBlank { "2026" }
                                 )
                             )
                         }
@@ -369,8 +381,8 @@ class AuthViewModel : ViewModel() {
 
     fun sendPasswordReset(rawEmail: String) {
         val email = rawEmail.trim().lowercase(Locale.ROOT)
-        if (!email.endsWith("@anurag.edu.in")) {
-            _uiState.update { it.copy(errorMessage = "Enter your @anurag.edu.in email first.") }
+        if (!email.contains("@") || !email.contains(".")) {
+            _uiState.update { it.copy(errorMessage = "Please enter your registered email first.") }
             return
         }
         _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
