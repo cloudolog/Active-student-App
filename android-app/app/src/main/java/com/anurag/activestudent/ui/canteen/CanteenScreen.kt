@@ -27,8 +27,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ShoppingBag
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -657,6 +662,7 @@ private fun AdminCanteenView(
     state: CanteenUiState,
     viewModel: CanteenViewModel
 ) {
+    val context = LocalContext.current
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Queue & Verify, 1 = Menu, 2 = Stats
     var orderCodeInput by remember { mutableStateOf("") }
     var showMenuDialog by remember { mutableStateOf(false) }
@@ -747,34 +753,102 @@ private fun AdminCanteenView(
                 ) {
                     item {
                         GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = AccentOrange.copy(alpha = 0.4f)) {
-                            Text("Order Verifier", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Spacer(Modifier.height(8.dp))
-                            AppTextField(
-                                value = orderCodeInput,
-                                onValueChange = { orderCodeInput = it },
-                                label = "Order ID",
-                                placeholder = "e.g. ORD-123456-789"
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = { viewModel.verifyAndClaimOrder(orderCodeInput) },
-                                colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Verify & Claim Order", fontWeight = FontWeight.Bold)
+                                Text("Bill QR Scanner & Verifier", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                if (state.scanResult !is ScanResultState.Idle) {
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.resetScanResult()
+                                            orderCodeInput = ""
+                                        }
+                                    ) {
+                                        Text("Reset", color = TextMuted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+
+                            // Primary Action: Scan Bill QR Code with Camera
+                            Button(
+                                onClick = {
+                                    val options = GmsBarcodeScannerOptions.Builder()
+                                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                        .enableAutoZoom()
+                                        .build()
+                                    val scanner = GmsBarcodeScanning.getClient(context, options)
+                                    scanner.startScan()
+                                        .addOnSuccessListener { barcode ->
+                                            val scanned = barcode.rawValue.orEmpty().trim()
+                                            if (scanned.isNotBlank()) {
+                                                orderCodeInput = scanned
+                                                viewModel.verifyAndClaimOrder(scanned)
+                                            }
+                                        }
+                                        .addOnFailureListener { e ->
+                                            viewModel.setScanError("Scanner: ${e.localizedMessage ?: "Camera scan failed"}")
+                                        }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(vertical = 12.dp)
+                            ) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Bill QR", modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("SCAN BILL QR CODE", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.12f))
+                                Text("  OR ENTER BILL ID  ", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.12f))
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    AppTextField(
+                                        value = orderCodeInput,
+                                        onValueChange = { orderCodeInput = it },
+                                        label = "Order ID",
+                                        placeholder = "e.g. ORD-123456-789"
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = { viewModel.verifyAndClaimOrder(orderCodeInput) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26262B), contentColor = AccentOrange),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, AccentOrange.copy(alpha = 0.5f)),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Text("Verify", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
                             }
 
                             when (val res = state.scanResult) {
                                 ScanResultState.Idle -> {}
                                 ScanResultState.Checking -> {
                                     Spacer(Modifier.height(8.dp))
-                                    Text("Checking order...", color = YellowWarn, fontSize = 13.sp)
+                                    Text("Checking bill & verifying order...", color = YellowWarn, fontSize = 13.sp)
                                 }
                                 is ScanResultState.Invalid -> {
                                     Spacer(Modifier.height(10.dp))
                                     Surface(color = RedSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Text("INVALID ID: ${res.orderId}", color = RedDanger, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+                                        Text("INVALID BILL ID: ${res.orderId}", color = RedDanger, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
                                     }
                                 }
                                 is ScanResultState.AlreadyClaimed -> {
@@ -792,7 +866,26 @@ private fun AdminCanteenView(
                                     Spacer(Modifier.height(10.dp))
                                     Surface(color = GreenSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("APPROVED ✅", color = GreenSuccess, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("APPROVED & CLAIMED ✅", color = GreenSuccess, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                                Button(
+                                                    onClick = {
+                                                        viewModel.resetScanResult()
+                                                        orderCodeInput = ""
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess, contentColor = Color.Black),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("Scan Next", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                }
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("Bill ID: ${res.order.orderId}", color = TextMain, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                             Text("Student: ${res.order.userName}", color = TextMain, fontSize = 13.sp)
                                             Text("Total: ${formatRupees(res.order.totalAmount, true)}", color = AccentOrange, fontWeight = FontWeight.Bold)
                                             Text(res.order.items.joinToString(", ") { "${it.qty}x ${it.name}" }, color = TextMuted, fontSize = 12.sp)
@@ -801,7 +894,9 @@ private fun AdminCanteenView(
                                 }
                                 is ScanResultState.Error -> {
                                     Spacer(Modifier.height(10.dp))
-                                    Text(res.message, color = RedDanger, fontSize = 12.sp)
+                                    Surface(color = RedSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text(res.message, color = RedDanger, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                                    }
                                 }
                             }
                         }

@@ -112,13 +112,13 @@ fun VotingScreen(
                 }
                 Column {
                     Text(
-                        text = selectedRoom?.title ?: if (state.isAdmin) "Voting Admin Center" else "Campus Voting",
+                        text = selectedRoom?.title ?: if (state.isAdmin) "Poll & Quiz Admin Center" else "Campus Poll & Quiz",
                         color = TextMain,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (state.isAdmin) "Manage rooms, candidates & live polls" else "Transparent digital elections",
+                        text = if (state.isAdmin) "Manage rooms, candidates, quizzes & live polls" else "Transparent digital polls & quizzes",
                         color = TextMuted,
                         fontSize = 12.sp
                     )
@@ -182,7 +182,7 @@ fun VotingScreen(
                     Tab(
                         selected = state.selectedTab == 0,
                         onClick = { viewModel.setTab(0) },
-                        text = { Text("Active Polls", fontWeight = FontWeight.Bold) }
+                        text = { Text("Active Polls & Quizzes", fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = state.selectedTab == 1,
@@ -193,7 +193,7 @@ fun VotingScreen(
             }
 
             if (state.isLoading) {
-                LoadingBox("Syncing elections...")
+                LoadingBox("Syncing polls & quizzes...")
             } else {
                 val filteredRooms = when {
                     state.isAdmin -> state.allRooms

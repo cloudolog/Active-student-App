@@ -377,6 +377,14 @@ class CanteenViewModel : ViewModel() {
             }
     }
 
+    fun setScanError(message: String) {
+        _uiState.update { it.copy(scanResult = ScanResultState.Error(message)) }
+    }
+
+    fun resetScanResult() {
+        _uiState.update { it.copy(scanResult = ScanResultState.Idle) }
+    }
+
     fun saveMenuItem(
         editingId: String?,
         name: String,

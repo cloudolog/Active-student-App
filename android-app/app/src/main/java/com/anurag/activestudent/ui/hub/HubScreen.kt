@@ -73,11 +73,16 @@ fun HubScreen(
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
 
+    val isSuper = FirebaseRepo.isSuperAdmin(user.email)
+    val isCanteenAdmin = FirebaseRepo.isCanteenAdmin(user.email, user.role) && !isSuper
+    val isVotingAdmin = FirebaseRepo.isVotingAdmin(user.email, user.role) && !isSuper
+    val isTracurrencyAdmin = FirebaseRepo.isTracurrencyAdmin(user.email, user.role) && !isSuper
+
     val roleLabel = when {
-        FirebaseRepo.isSuperAdmin(user.email) -> "SUPER ADMIN"
-        FirebaseRepo.isVotingAdmin(user.email, user.role) -> "VOTING ADMIN"
-        FirebaseRepo.isTracurrencyAdmin(user.email, user.role) -> "TRACURRENCY ADMIN"
-        FirebaseRepo.isCanteenAdmin(user.email, user.role) -> "CANTEEN ADMIN"
+        isSuper -> "SUPER ADMIN"
+        isVotingAdmin -> "POLL & QUIZ ADMIN"
+        isTracurrencyAdmin -> "TRACURRENCY ADMIN"
+        isCanteenAdmin -> "CANTEEN ADMIN"
         user.role.isNotBlank() && user.role != "student" -> user.role.replace('_', ' ').uppercase()
         else -> user.rollNo.ifBlank { "STUDENT" }
     }
@@ -161,10 +166,24 @@ fun HubScreen(
                     .padding(20.dp)
             ) {
                 Column {
-                    StatusPill(text = "LIVE FIREBASE BACKEND", color = GreenSuccess)
+                    StatusPill(
+                        text = when {
+                            isCanteenAdmin -> "CANTEEN DEPT ACCESS"
+                            isVotingAdmin -> "POLL & QUIZ DEPT ACCESS"
+                            isTracurrencyAdmin -> "TRACURRENCY DEPT ACCESS"
+                            isSuper -> "SUPER ADMIN ROOT"
+                            else -> "CONNECTED CAMPUS"
+                        },
+                        color = if (isSuper || isCanteenAdmin || isVotingAdmin || isTracurrencyAdmin) AccentOrange else GreenSuccess
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Everything You Need,\nOne Campus App.",
+                        text = when {
+                            isCanteenAdmin -> "Canteen Admin\nOperations Center"
+                            isVotingAdmin -> "Poll & Quiz Admin\nEcosystem Control"
+                            isTracurrencyAdmin -> "Tracurrency Admin\nFinancial Control"
+                            else -> "Everything You Need,\nOne Campus App."
+                        },
                         color = TextMain,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -172,7 +191,12 @@ fun HubScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Real-time campus voting, transparent event ledgers, and cashless canteen pre-ordering.",
+                        text = when {
+                            isCanteenAdmin -> "Live menu management, bill QR scanning, order queue, and fulfillment."
+                            isVotingAdmin -> "Poll & quiz room management, live voting results, and candidate analytics."
+                            isTracurrencyAdmin -> "Direct event deposits, verified expenditures, and campus Tracurrency balances."
+                            else -> "Real-time campus polls & quizzes, transparent Tracurrency, and cashless canteen pre-ordering."
+                        },
                         color = TextMuted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -181,49 +205,55 @@ fun HubScreen(
             }
         }
 
-        item {
-            HubModuleCard(
-                icon = Icons.Default.HowToVote,
-                title = "Campus Voting",
-                description = "Secure, encrypted digital election system. Vote in public or private campus rooms.",
-                badgeText = when {
-                    !hubState.votingConnected -> "Connecting..."
-                    hubState.activeElectionsCount > 0 -> "● LIVE NOW (${hubState.activeElectionsCount})"
-                    else -> "No Active Polls"
-                },
-                badgeColor = if (hubState.activeElectionsCount > 0) GreenSuccess else TextMuted,
-                ctaText = if (FirebaseRepo.isVotingAdmin(user.email)) "Open Voting Admin" else "Launch Voting",
-                onClick = onOpenVoting
-            )
+        if (!isCanteenAdmin && !isTracurrencyAdmin) {
+            item {
+                HubModuleCard(
+                    icon = Icons.Default.HowToVote,
+                    title = "Campus Poll & Quiz",
+                    description = "Vote in live campus polls and participate in interactive student quizzes.",
+                    badgeText = when {
+                        !hubState.votingConnected -> "Connecting..."
+                        hubState.activeElectionsCount > 0 -> "● LIVE NOW (${hubState.activeElectionsCount})"
+                        else -> "No Active Polls/Quizzes"
+                    },
+                    badgeColor = if (hubState.activeElectionsCount > 0) GreenSuccess else TextMuted,
+                    ctaText = if (FirebaseRepo.isVotingAdmin(user.email, user.role)) "Open Poll & Quiz Admin" else "Launch Poll & Quiz",
+                    onClick = onOpenVoting
+                )
+            }
         }
 
-        item {
-            HubModuleCard(
-                icon = Icons.Default.AccountBalanceWallet,
-                title = "Tracurrency",
-                description = "Track every event contribution and expenditure in real time with section analytics.",
-                badgeText = if (hubState.ledgerConnected) formatRupees(hubState.ledgerBalance) else "Syncing...",
-                badgeColor = AccentOrange,
-                useMonospaceBadge = true,
-                ctaText = "View Tracurrency",
-                onClick = onOpenTracurrency
-            )
+        if (!isCanteenAdmin && !isVotingAdmin) {
+            item {
+                HubModuleCard(
+                    icon = Icons.Default.AccountBalanceWallet,
+                    title = "Tracurrency",
+                    description = "Track campus event balances, verify contributions, and review expenditures in real time.",
+                    badgeText = if (hubState.ledgerConnected) formatRupees(hubState.ledgerBalance) else "Syncing...",
+                    badgeColor = AccentOrange,
+                    useMonospaceBadge = true,
+                    ctaText = if (FirebaseRepo.isTracurrencyAdmin(user.email, user.role)) "Open Tracurrency Admin" else "View Tracurrency",
+                    onClick = onOpenTracurrency
+                )
+            }
         }
 
-        item {
-            HubModuleCard(
-                icon = Icons.Default.Fastfood,
-                title = "Online Canteen",
-                description = "Skip the queue! Browse the live menu, pre-order meals, and claim with your QR receipt.",
-                badgeText = if (hubState.pendingOrdersCount > 0) {
-                    "${hubState.pendingOrdersCount} Active Order(s)"
-                } else {
-                    "${hubState.menuItemsCount} Menu Items"
-                },
-                badgeColor = if (hubState.pendingOrdersCount > 0) AccentOrange else TextMuted,
-                ctaText = if (FirebaseRepo.isCanteenAdmin(user.email)) "Open Canteen Staff" else "Order Food",
-                onClick = onOpenCanteen
-            )
+        if (!isVotingAdmin && !isTracurrencyAdmin) {
+            item {
+                HubModuleCard(
+                    icon = Icons.Default.Fastfood,
+                    title = "Online Canteen",
+                    description = "Browse live menu, pre-order meals, scan bill QR receipts, and manage order fulfillment.",
+                    badgeText = if (hubState.pendingOrdersCount > 0) {
+                        "${hubState.pendingOrdersCount} Active Order(s)"
+                    } else {
+                        "${hubState.menuItemsCount} Menu Items"
+                    },
+                    badgeColor = if (hubState.pendingOrdersCount > 0) AccentOrange else TextMuted,
+                    ctaText = if (FirebaseRepo.isCanteenAdmin(user.email, user.role)) "Open Canteen Staff & QR" else "Order Food",
+                    onClick = onOpenCanteen
+                )
+            }
         }
     }
 

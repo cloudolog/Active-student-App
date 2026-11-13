@@ -122,7 +122,7 @@ fun TracurrencyScreen(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (state.isAdmin) "Admin Ledger Control" else "Transparent Event Ledger",
+                        text = if (state.isAdmin) "Admin Tracurrency Control" else "Transparent Campus Tracurrency",
                         color = TextMuted,
                         fontSize = 12.sp
                     )
@@ -321,7 +321,7 @@ private fun TracurrencyLobbyCard(
         }
 
         Spacer(Modifier.height(12.dp))
-        Text("View Ledger →", color = AccentOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("View Tracurrency Details →", color = AccentOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
@@ -374,7 +374,7 @@ private fun EventDetailContent(
                 )
             }
         ) {
-            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Ledger", fontWeight = FontWeight.Bold) })
+            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Tracurrency", fontWeight = FontWeight.Bold) })
             Tab(
                 selected = activeTab == 1,
                 onClick = { activeTab = 1 },
