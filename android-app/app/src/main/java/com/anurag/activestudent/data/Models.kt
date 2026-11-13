@@ -102,3 +102,62 @@ data class AnuragEmailMeta(
     val shortRoll: String = ""
 )
 
+data class KonktApplicant(
+    val applicantId: String = "",
+    val applicantName: String = "",
+    val applicantEmail: String = "",
+    val applicantRoll: String = "",
+    val note: String = "",
+    val appliedAtMillis: Long = 0L
+)
+
+data class KonktPost(
+    val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorEmail: String = "",
+    val authorRoll: String = "",
+    val authorYear: String = "",
+    val category: String = "Project", // Project, Event, Doubt Session, Alumni Connect
+    val roleTitle: String = "",
+    val description: String = "",
+    val requiredSkills: List<String> = emptyList(),
+    val compensation: String = "",
+    val urgency: String = "Flexible", // Urgent, This Week, Flexible
+    val contactMethod: String = "Email", // Email, WhatsApp, Phone, Campus
+    val contactInfo: String = "",
+    val status: String = "open", // open, closed
+    val applicantCount: Int = 0,
+    val applicants: List<KonktApplicant> = emptyList(),
+    val createdAtMillis: Long = 0L
+)
+
+data class AlumniProfile(
+    val id: String = "",
+    val name: String = "",
+    val batch: String = "",
+    val company: String = "",
+    val role: String = "",
+    val domain: String = "",
+    val skills: List<String> = emptyList(),
+    val bio: String = "",
+    val email: String = "",
+    val linkedinUrl: String = "",
+    val availableServices: List<String> = emptyList()
+)
+
+data class AlumniConnectRequest(
+    val id: String = "",
+    val alumniId: String = "",
+    val alumniName: String = "",
+    val studentId: String = "",
+    val studentName: String = "",
+    val studentEmail: String = "",
+    val studentRoll: String = "",
+    val serviceType: String = "Doubt Session",
+    val topic: String = "",
+    val message: String = "",
+    val status: String = "pending", // pending, accepted
+    val createdAtMillis: Long = 0L
+)
+

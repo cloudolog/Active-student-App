@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Lock
@@ -58,6 +59,8 @@ import com.anurag.activestudent.ui.canteen.CanteenViewModel
 import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.hub.HubScreen
 import com.anurag.activestudent.ui.hub.HubViewModel
+import com.anurag.activestudent.ui.konkt.KonktScreen
+import com.anurag.activestudent.ui.konkt.KonktViewModel
 import com.anurag.activestudent.ui.theme.AccentOrange
 import com.anurag.activestudent.ui.theme.ActiveStudentTheme
 import com.anurag.activestudent.ui.theme.BgDark
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
 private fun ActiveStudentRoot() {
     val authVm: AuthViewModel = viewModel()
     val hubVm: HubViewModel = viewModel()
+    val konktVm: KonktViewModel = viewModel()
     val votingVm: VotingViewModel = viewModel()
     val tracurrencyVm: TracurrencyViewModel = viewModel()
     val canteenVm: CanteenViewModel = viewModel()
@@ -111,6 +115,7 @@ private fun ActiveStudentRoot() {
         authState.user == null -> {
             LaunchedEffect(Unit) {
                 hubVm.stopListening()
+                konktVm.clearListeners()
                 votingVm.clearListeners()
                 tracurrencyVm.clearListeners()
                 canteenVm.clearListeners()
@@ -159,19 +164,19 @@ private fun ActiveStudentRoot() {
             val navTabs = remember(user.role, user.email) {
                 when {
                     isCanteenAdmin -> listOf(
-                        NavigationTab(0, "Hub", Icons.Default.Home),
+                        NavigationTab(0, "KONKT", Icons.Default.Handshake),
                         NavigationTab(3, "Canteen", Icons.Default.Fastfood)
                     )
                     isVotingAdmin -> listOf(
-                        NavigationTab(0, "Hub", Icons.Default.Home),
+                        NavigationTab(0, "KONKT", Icons.Default.Handshake),
                         NavigationTab(1, "Poll & Quiz", Icons.Default.HowToVote)
                     )
                     isTracurrencyAdmin -> listOf(
-                        NavigationTab(0, "Hub", Icons.Default.Home),
+                        NavigationTab(0, "KONKT", Icons.Default.Handshake),
                         NavigationTab(2, "Tracurrency", Icons.Default.AccountBalanceWallet)
                     )
                     else -> listOf(
-                        NavigationTab(0, "Hub", Icons.Default.Home),
+                        NavigationTab(0, "KONKT", Icons.Default.Handshake),
                         NavigationTab(1, "Poll & Quiz", Icons.Default.HowToVote),
                         NavigationTab(2, "Tracurrency", Icons.Default.AccountBalanceWallet),
                         NavigationTab(3, "Canteen", Icons.Default.Fastfood)
@@ -192,12 +197,14 @@ private fun ActiveStudentRoot() {
 
             LaunchedEffect(user.uid, user.email) {
                 hubVm.ensureListening(user.uid)
+                konktVm.bindUser(user)
                 votingVm.bindUser(user)
                 tracurrencyVm.bindUser(user)
                 canteenVm.bindUser(user)
             }
 
             val hubState by hubVm.uiState.collectAsState()
+            val konktState by konktVm.uiState.collectAsState()
             val votingState by votingVm.uiState.collectAsState()
             val tracurrencyState by tracurrencyVm.uiState.collectAsState()
             val canteenState by canteenVm.uiState.collectAsState()
@@ -232,12 +239,10 @@ private fun ActiveStudentRoot() {
                         .padding(innerPadding)
                 ) {
                     when (selectedTab) {
-                        0 -> HubScreen(
+                        0 -> KonktScreen(
                             user = user,
-                            hubState = hubState,
-                            onOpenVoting = { if (!isCanteenAdmin && !isTracurrencyAdmin) selectedTab = 1 },
-                            onOpenTracurrency = { if (!isCanteenAdmin && !isVotingAdmin) selectedTab = 2 },
-                            onOpenCanteen = { if (!isVotingAdmin && !isTracurrencyAdmin) selectedTab = 3 },
+                            state = konktState,
+                            viewModel = konktVm,
                             onLogout = { authVm.signOut() }
                         )
                         1 -> {
@@ -272,7 +277,7 @@ private fun ActiveStudentRoot() {
 private fun AccessRestrictedScreen(
     user: UserProfile,
     featureName: String,
-    onBackToHub: () -> Unit
+    onBackToKonkt: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -321,11 +326,11 @@ private fun AccessRestrictedScreen(
         )
         Spacer(Modifier.height(24.dp))
         Button(
-            onClick = onBackToHub,
+            onClick = onBackToKonkt,
             colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Return to Hub", fontWeight = FontWeight.Bold)
+            Text("Return to KONKT", fontWeight = FontWeight.Bold)
         }
     }
 }
