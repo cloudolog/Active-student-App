@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,6 +75,7 @@ import com.anurag.activestudent.ui.components.GlassCard
 import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.components.QrCodeImage
 import com.anurag.activestudent.ui.components.StatusPill
+import com.anurag.activestudent.ui.components.StripePaymentSheet
 import com.anurag.activestudent.ui.theme.AccentOrange
 import com.anurag.activestudent.ui.theme.BgDark
 import com.anurag.activestudent.ui.theme.BlueInfo
@@ -498,12 +501,25 @@ private fun LedgerTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isCredit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
-                                color = TextMain,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (isCredit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
+                                    color = TextMain,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                                if (tx.paymentMethod == "Stripe") {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .background(Color(0xFF635BFF).copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                            .border(0.5.dp, Color(0xFF635BFF), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text("STRIPE", color = Color(0xFF9E86FF), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                            }
                             Text(
                                 text = if (isCredit) "${tx.desc} • ${tx.dateStr}" else "by ${tx.userName} • ${tx.dateStr}",
                                 color = TextMuted,
@@ -548,6 +564,7 @@ private fun TransactTab(
         )
     }
     var purpose by remember(event.id) { mutableStateOf("") }
+    var showStripeSheet by remember { mutableStateOf(false) }
 
     var editTitle by remember(event.id, event.fundTitle) { mutableStateOf(event.fundTitle) }
     var editMin by remember(event.id, event.minContribution) {
@@ -593,21 +610,61 @@ private fun TransactTab(
                     placeholder = if (isAdmin) "e.g. Stage Lights" else "e.g. Event Pass"
                 )
                 Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        viewModel.submitTransaction(amount, purpose)
-                        if (isAdmin || event.fixedContribution == 0.0) amount = ""
-                        purpose = ""
-                    },
-                    enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (isAdmin) "Record Expenditure" else "Submit Contribution",
-                        fontWeight = FontWeight.Bold
-                    )
+                if (!isAdmin) {
+                    val parsedAmt = amount.toDoubleOrNull() ?: 0.0
+                    val canPayStripe = parsedAmt > 0 &&
+                        (event.fixedContribution == 0.0 || parsedAmt == event.fixedContribution) &&
+                        (event.minContribution == 0.0 || parsedAmt >= event.minContribution)
+
+                    Button(
+                        onClick = { showStripeSheet = true },
+                        enabled = !isBusy && canPayStripe,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF635BFF), contentColor = Color.White),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.CreditCard, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (amount.isNotBlank()) "Pay ₹$amount with Stripe" else "Pay with Stripe Card",
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.submitTransaction(amount, purpose, paymentMethod = "Offline/Cash")
+                            if (isAdmin || event.fixedContribution == 0.0) amount = ""
+                            purpose = ""
+                        },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, AccentOrange.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Record Cash / Offline Contribution", color = AccentOrange, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            viewModel.submitTransaction(amount, purpose, paymentMethod = "Cash")
+                            if (isAdmin || event.fixedContribution == 0.0) amount = ""
+                            purpose = ""
+                        },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Record Expenditure",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -679,6 +736,29 @@ private fun TransactTab(
                 }
             }
         }
+    }
+
+    if (showStripeSheet) {
+        val amt = amount.toDoubleOrNull() ?: 0.0
+        val user = viewModel.getCurrentUser()
+        StripePaymentSheet(
+            amount = amt,
+            itemDescription = "Tracurrency: ${event.fundTitle} - ${purpose.ifBlank { "Contribution" }}",
+            userFullName = user?.fullName?.takeIf { it.isNotBlank() } ?: "Student",
+            userEmail = user?.email?.takeIf { it.isNotBlank() } ?: "student@anurag.edu.in",
+            onDismiss = { showStripeSheet = false },
+            onPaymentSuccess = { result ->
+                showStripeSheet = false
+                viewModel.submitTransaction(
+                    amountStr = amount,
+                    purpose = if (purpose.isBlank()) "Stripe: ${result.cardBrand} ****${result.cardLast4}" else purpose,
+                    paymentMethod = "Stripe",
+                    stripePaymentId = result.paymentId
+                )
+                if (event.fixedContribution == 0.0) amount = ""
+                purpose = ""
+            }
+        )
     }
 }
 

@@ -18,14 +18,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Money
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Remove
@@ -44,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -79,6 +88,8 @@ import com.anurag.activestudent.ui.components.GlassCard
 import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.components.QrCodeImage
 import com.anurag.activestudent.ui.components.StatusPill
+import com.anurag.activestudent.ui.components.StripeCardPaymentForm
+import com.anurag.activestudent.ui.components.StripePaymentSheet
 import com.anurag.activestudent.ui.theme.AccentOrange
 import com.anurag.activestudent.ui.theme.BgDark
 import com.anurag.activestudent.ui.theme.CardBg
@@ -185,6 +196,41 @@ fun CanteenScreen(
                                 fontSize = 14.sp
                             )
                         }
+                        if (receipt.paymentMethod.isNotBlank()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("PAYMENT", color = Color.DarkGray, fontSize = 11.sp)
+                                if (receipt.paymentMethod == "Stripe") {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(Color(0xFF635BFF), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("STRIPE PAID", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                } else {
+                                    Text(receipt.paymentMethod, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        if (receipt.stripePaymentId.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("REF ID", color = Color.DarkGray, fontSize = 10.sp)
+                                Text(
+                                    receipt.stripePaymentId,
+                                    color = Color.DarkGray,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("Show this QR at the canteen counter", color = Color.Gray, fontSize = 11.sp)
@@ -240,6 +286,7 @@ private fun StudentCanteenView(
     var activeFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
     var showBillSheet by remember { mutableStateOf(false) }
+    var selectedPaymentMethod by remember { mutableStateOf("Stripe") }
 
     val cartCount = state.cart.sumOf { it.qty }
     val cartSubtotal = state.cart.sumOf { it.price * it.qty }
@@ -418,12 +465,25 @@ private fun StudentCanteenView(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "${formatDateTime(order.timestampMillis)} • ${formatRupees(order.totalAmount, true)}",
-                                        color = AccentOrange,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${formatDateTime(order.timestampMillis)} • ${formatRupees(order.totalAmount, true)}",
+                                            color = AccentOrange,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (order.paymentMethod == "Stripe") {
+                                            Spacer(Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(Color(0xFF635BFF).copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                                    .border(0.5.dp, Color(0xFF635BFF), RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text("STRIPE", color = Color(0xFF9E86FF), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                            }
+                                        }
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.QrCode2, contentDescription = null, tint = TextMain, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
@@ -478,6 +538,7 @@ private fun StudentCanteenView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -529,21 +590,173 @@ private fun StudentCanteenView(
                     Text("Grand Total", color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                     Text(formatRupees(grandTotal, true), color = AccentOrange, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
-                Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = { viewModel.placeOrder { showBillSheet = false } },
-                    enabled = !state.isActionBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                    shape = RoundedCornerShape(12.dp),
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                Text(
+                    text = "PAYMENT METHOD",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+
+                // Option 1: Stripe Card
+                val isStripe = selectedPaymentMethod == "Stripe"
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isStripe) Color(0xFF635BFF).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+                        .border(
+                            width = if (isStripe) 1.5.dp else 1.dp,
+                            color = if (isStripe) Color(0xFF635BFF) else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { selectedPaymentMethod = "Stripe" }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (state.isActionBusy) "Placing Order..." else "Pay & Place Order",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0xFF635BFF).copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.CreditCard, contentDescription = null, tint = Color(0xFF9E86FF), modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Stripe Card", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF635BFF), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text("SECURE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        Text("Instant token • Visa, MC, RuPay, Amex", color = TextMuted, fontSize = 11.sp)
+                    }
+                    RadioButton(
+                        selected = isStripe,
+                        onClick = { selectedPaymentMethod = "Stripe" },
+                        colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF635BFF), unselectedColor = TextMuted)
                     )
+                }
+
+                // Option 2: Campus UPI
+                val isUpi = selectedPaymentMethod == "UPI"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isUpi) AccentOrange.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+                        .border(
+                            width = if (isUpi) 1.5.dp else 1.dp,
+                            color = if (isUpi) AccentOrange else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { selectedPaymentMethod = "UPI" }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(AccentOrange.copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Campus UPI", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("GPay, PhonePe, Paytm QR", color = TextMuted, fontSize = 11.sp)
+                    }
+                    RadioButton(
+                        selected = isUpi,
+                        onClick = { selectedPaymentMethod = "UPI" },
+                        colors = RadioButtonDefaults.colors(selectedColor = AccentOrange, unselectedColor = TextMuted)
+                    )
+                }
+
+                // Option 3: Cash at Counter
+                val isCash = selectedPaymentMethod == "Cash"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isCash) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.04f))
+                        .border(
+                            width = if (isCash) 1.5.dp else 1.dp,
+                            color = if (isCash) Color.White else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { selectedPaymentMethod = "Cash" }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Money, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Cash on Pickup", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Pay cash directly at counter", color = TextMuted, fontSize = 11.sp)
+                    }
+                    RadioButton(
+                        selected = isCash,
+                        onClick = { selectedPaymentMethod = "Cash" },
+                        colors = RadioButtonDefaults.colors(selectedColor = Color.White, unselectedColor = TextMuted)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                if (selectedPaymentMethod == "Stripe") {
+                    val user = viewModel.getCurrentUser()
+                    StripeCardPaymentForm(
+                        amount = grandTotal,
+                        itemDescription = "Anurag E-Canteen (${state.cart.sumOf { it.qty }} items)",
+                        userFullName = user?.fullName?.takeIf { it.isNotBlank() } ?: "Student",
+                        onPaymentSuccess = { result ->
+                            showBillSheet = false
+                            viewModel.placeOrder(
+                                paymentMethod = "Stripe",
+                                stripePaymentId = result.paymentId
+                            )
+                        }
+                    )
+                } else {
+                    Button(
+                        onClick = {
+                            viewModel.placeOrder(paymentMethod = selectedPaymentMethod, stripePaymentId = "") {
+                                showBillSheet = false
+                            }
+                        },
+                        enabled = !state.isActionBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentOrange,
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Text(
+                            text = if (state.isActionBusy) "Placing Order..."
+                            else "Place Order • ${formatRupees(grandTotal, true)}",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
             }

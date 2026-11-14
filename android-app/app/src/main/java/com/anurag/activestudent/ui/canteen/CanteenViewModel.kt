@@ -52,6 +52,7 @@ class CanteenViewModel : ViewModel() {
     val uiState: StateFlow<CanteenUiState> = _uiState.asStateFlow()
 
     private var currentUser: UserProfile? = null
+    fun getCurrentUser(): UserProfile? = currentUser
     private var menuListener: ListenerRegistration? = null
     private var myOrdersListener: ListenerRegistration? = null
     private var adminQueueListener: ListenerRegistration? = null
@@ -211,7 +212,11 @@ class CanteenViewModel : ViewModel() {
         saveCart(current)
     }
 
-    fun placeOrder(onSuccessCloseBill: () -> Unit) {
+    fun placeOrder(
+        paymentMethod: String = "Stripe",
+        stripePaymentId: String = "",
+        onSuccessCloseBill: () -> Unit = {}
+    ) {
         val user = currentUser ?: return
         val cartSnapshot = _uiState.value.cart
         if (cartSnapshot.isEmpty()) return
@@ -263,7 +268,10 @@ class CanteenViewModel : ViewModel() {
                     "totalAmount" to totalWithGst,
                     "status" to "pending",
                     "timestamp" to now,
-                    "barcodeUrl" to barcodeUrl
+                    "barcodeUrl" to barcodeUrl,
+                    "paymentMethod" to paymentMethod,
+                    "stripePaymentId" to stripePaymentId,
+                    "paymentStatus" to if (paymentMethod == "Stripe") "paid" else "pending"
                 )
             )
             orderRef.id
@@ -278,7 +286,9 @@ class CanteenViewModel : ViewModel() {
                 totalAmount = totalWithGst,
                 status = "pending",
                 timestampMillis = now.toDate().time,
-                barcodeUrl = barcodeUrl
+                barcodeUrl = barcodeUrl,
+                paymentMethod = paymentMethod,
+                stripePaymentId = stripePaymentId
             )
             _uiState.update {
                 it.copy(
@@ -482,7 +492,9 @@ class CanteenViewModel : ViewModel() {
             status = safeString("status", "pending"),
             timestampMillis = safeTimeMillis("timestamp"),
             updatedAtMillis = safeTimeMillis("updatedAt"),
-            barcodeUrl = safeString("barcodeUrl")
+            barcodeUrl = safeString("barcodeUrl"),
+            paymentMethod = safeString("paymentMethod", "Stripe"),
+            stripePaymentId = safeString("stripePaymentId")
         )
     }
 }

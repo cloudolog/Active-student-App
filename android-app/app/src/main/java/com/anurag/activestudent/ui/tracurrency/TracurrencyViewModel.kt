@@ -41,6 +41,7 @@ class TracurrencyViewModel : ViewModel() {
     val uiState: StateFlow<TracurrencyUiState> = _uiState.asStateFlow()
 
     private var currentUser: UserProfile? = null
+    fun getCurrentUser(): UserProfile? = currentUser
     private var lobbyListener: ListenerRegistration? = null
     private var eventListener: ListenerRegistration? = null
     private var ledgerListener: ListenerRegistration? = null
@@ -161,7 +162,12 @@ class TracurrencyViewModel : ViewModel() {
         }
     }
 
-    fun submitTransaction(amountStr: String, purpose: String) {
+    fun submitTransaction(
+        amountStr: String,
+        purpose: String,
+        paymentMethod: String = "Stripe",
+        stripePaymentId: String = ""
+    ) {
         val event = _uiState.value.selectedEvent ?: return
         val amount = amountStr.trim().toDoubleOrNull()
         val cleanPurpose = purpose.trim()
@@ -203,6 +209,8 @@ class TracurrencyViewModel : ViewModel() {
                     "amount" to amount,
                     "type" to txType,
                     "status" to "Completed",
+                    "paymentMethod" to paymentMethod,
+                    "stripePaymentId" to stripePaymentId,
                     "userName" to (user?.fullName?.ifBlank { user.email } ?: "Student"),
                     "userEmail" to (user?.email ?: "")
                 )
@@ -350,7 +358,9 @@ class TracurrencyViewModel : ViewModel() {
             dateStr = safeString("date").ifBlank { formatShortDate(tsMillis) },
             userName = safeString("userName", "Anonymous"),
             userEmail = safeString("userEmail"),
-            timestampMillis = tsMillis
+            timestampMillis = tsMillis,
+            paymentMethod = safeString("paymentMethod"),
+            stripePaymentId = safeString("stripePaymentId")
         )
     }
 }

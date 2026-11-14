@@ -60,7 +60,9 @@ data class LedgerTx(
     val dateStr: String = "",
     val userName: String = "",
     val userEmail: String = "",
-    val timestampMillis: Long = 0L
+    val timestampMillis: Long = 0L,
+    val paymentMethod: String = "",
+    val stripePaymentId: String = ""
 )
 
 data class CanteenItem(
@@ -92,7 +94,9 @@ data class CanteenOrder(
     val status: String = "pending", // pending, ready, picked_up
     val timestampMillis: Long = 0L,
     val updatedAtMillis: Long = 0L,
-    val barcodeUrl: String = ""
+    val barcodeUrl: String = "",
+    val paymentMethod: String = "Stripe",
+    val stripePaymentId: String = ""
 )
 
 data class AnuragEmailMeta(
