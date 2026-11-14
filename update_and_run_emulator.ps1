@@ -52,3 +52,4 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host " SUCCESS! Check your emulator window now." -ForegroundColor Green
 Write-Host " Tabs available: KONKT, Poll & Quiz, Tracurrency, Canteen" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
+
