@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Active Student | KONKT - Peer Hiring & Alumni Connect</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0b0b0b;
+            --panel: #161617;
+            --card: #1c1c1e;
+            --accent: #ff9a2c;
+            --accent-glow: rgba(255, 154, 44, 0.25);
+            --border: rgba(255, 255, 255, 0.08);
+            --text-main: #ffffff;
+            --text-muted: #9a9a9a;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            min-height: 100vh;
+        }
+        .tab-btn.active {
+            color: var(--accent);
+            border-bottom: 2px solid var(--accent);
+        }
+        .pill-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Top Navigation -->
+    <nav class="sticky top-0 z-50 bg-[#0b0b0b]/90 backdrop-blur-md border-b border-white/10 px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <a href="index.html" class="text-xs text-gray-400 hover:text-white flex items-center gap-1 font-semibold transition">
+                ← Back to Hub
+            </a>
+            <div class="h-4 w-px bg-white/20"></div>
+            <div class="font-extrabold text-xl tracking-tight text-white flex items-center gap-1">
+                <span>KONKT</span>
+                <span class="text-[#ff9a2c] text-xs font-bold uppercase tracking-wider bg-[#ff9a2c]/10 border border-[#ff9a2c]/20 px-2 py-0.5 rounded-full ml-1">Peer Hiring</span>
+            </div>
+        </div>
+
+        <div id="auth-status" class="flex items-center gap-3 text-sm">
+            <span id="user-display" class="text-gray-300 font-medium">Connecting...</span>
+            <button onclick="logout()" class="text-xs bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 px-3 py-1.5 rounded-lg transition">Sign Out</button>
+        </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+        
+        <!-- Hero Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center gap-2 bg-[#ff9a2c]/10 text-[#ff9a2c] border border-[#ff9a2c]/20 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3">
+                🤝 Campus Peer Network
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-2">
+                Hire Peers. Form Squads. Connect with Alumni.
+            </h1>
+            <p class="text-gray-400 text-sm max-w-xl mx-auto">
+                Need a UI designer for your hackathon? A DSA mentor? Or doubt clearance with Google & Microsoft alumni? KONKT has you covered.
+            </p>
+        </div>
+
+        <!-- 3 Tabs Navigation -->
+        <div class="flex border-b border-white/10 mb-8 overflow-x-auto text-sm font-bold">
+            <button onclick="switchTab(0)" id="tab-0" class="tab-btn active px-6 py-3 transition flex items-center gap-2 whitespace-nowrap">
+                <span>📢</span> General Feed
+            </button>
+            <button onclick="switchTab(1)" id="tab-1" class="tab-btn text-gray-400 px-6 py-3 transition flex items-center gap-2 whitespace-nowrap">
+                <span>✍️</span> Create & My Posts
+            </button>
+            <button onclick="switchTab(2)" id="tab-2" class="tab-btn text-gray-400 px-6 py-3 transition flex items-center gap-2 whitespace-nowrap">
+                <span>🎓</span> Alumni Mentors
+            </button>
+        </div>
+
+        <!-- TAB 0: GENERAL FEED -->
+        <section id="section-0" class="space-y-6">
+            <!-- Search & Filters -->
+            <div class="flex flex-col sm:flex-row gap-3">
+                <input type="text" id="feed-search" placeholder="Search by role, skills, keywords..." oninput="filterPosts()"
+                    class="flex-1 bg-[#161617] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#ff9a2c]">
+                <div class="flex items-center gap-2 overflow-x-auto pb-1" id="category-chips">
+                    <button onclick="setCategory('All')" class="cat-chip active text-xs font-bold px-3 py-2 rounded-lg bg-[#ff9a2c] text-black">All</button>
+                    <button onclick="setCategory('Project')" class="cat-chip text-xs font-bold px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10">Project</button>
+                    <button onclick="setCategory('Event')" class="cat-chip text-xs font-bold px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10">Event</button>
+                    <button onclick="setCategory('Doubt Session')" class="cat-chip text-xs font-bold px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10">Doubt Session</button>
+                    <button onclick="setCategory('Alumni Connect')" class="cat-chip text-xs font-bold px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10">Alumni Connect</button>
+                </div>
+            </div>
+
+            <!-- Feed Posts Container -->
+            <div id="posts-container" class="space-y-4">
+                <div class="text-center py-12 text-gray-500 text-sm">Loading posts from campus...</div>
+            </div>
+        </section>
+
+        <!-- TAB 1: CREATE POST & MY HISTORY -->
+        <section id="section-1" class="hidden space-y-8">
+            <!-- Creation Form -->
+            <div class="bg-[#161617] border border-white/10 rounded-2xl p-6 shadow-xl">
+                <h2 class="text-lg font-bold text-white mb-1">Post a Role Necessity</h2>
+                <p class="text-xs text-gray-400 mb-6">Describe the talent or assistance your team or event needs.</p>
+
+                <form id="create-post-form" onsubmit="handleCreatePost(event)" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Category</label>
+                            <select id="post-category" required class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]">
+                                <option value="Project">Project (Hackathon / Team)</option>
+                                <option value="Event">Campus Event / Club Activity</option>
+                                <option value="Doubt Session">Peer Doubt Clearance / Tutoring</option>
+                                <option value="Alumni Connect">Alumni Mentorship Prep</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Role Title</label>
+                            <input type="text" id="post-title" placeholder="e.g. Frontend Flutter Dev Needed" required
+                                class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Requirements & Details</label>
+                        <textarea id="post-description" rows="3" placeholder="Provide full context, project goals, timeline, and responsibilities..." required
+                            class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Required Skills (Comma-separated)</label>
+                            <input type="text" id="post-skills" placeholder="e.g. Flutter, Firebase, REST APIs" required
+                                class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Bounty / Perk</label>
+                            <input type="text" id="post-bounty" placeholder="e.g. ₹500 Stipend / Certificate / Food & Credits" required
+                                class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]">
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit" id="btn-submit-post" class="w-full bg-[#ff9a2c] hover:bg-[#ffaa4c] text-black font-extrabold py-3 rounded-xl transition shadow-lg shadow-[#ff9a2c]/20">
+                            Publish Role to KONKT Feed
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- My Post History -->
+            <div>
+                <h3 class="text-md font-bold text-white mb-3 flex items-center justify-between">
+                    <span>My Posted Roles</span>
+                    <span id="my-posts-count" class="text-xs text-gray-500">0 posts</span>
+                </h3>
+                <div id="my-posts-container" class="space-y-4">
+                    <div class="text-center py-8 text-gray-500 text-sm">You have not published any posts yet.</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: ALUMNI CONNECT -->
+        <section id="section-2" class="hidden space-y-6">
+            <div class="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent border border-[#ff9a2c]/20 rounded-2xl p-6">
+                <div class="flex items-center gap-3 mb-2">
+                    <span class="text-2xl">🎓</span>
+                    <h2 class="text-lg font-bold text-white">Anurag University Alumni Mentor Network</h2>
+                </div>
+                <p class="text-xs text-gray-300 max-w-2xl">
+                    Connect directly with Anurag alumni working at top tech firms. Request 1-on-1 resume reviews, mock interviews, or career guidance.
+                </p>
+            </div>
+
+            <div id="alumni-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Static & Dynamic Mentors Loaded via JS -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal for Applying to Post -->
+    <div id="apply-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-[#161617] border border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-white mb-1" id="apply-modal-title">Apply for Role</h3>
+            <p class="text-xs text-gray-400 mb-4" id="apply-modal-subtitle">Express your interest and drop your contact pitch.</p>
+            <form onsubmit="handleApplySubmit(event)" class="space-y-4">
+                <input type="hidden" id="apply-post-id">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Your Pitch / Experience</label>
+                    <textarea id="apply-message" rows="3" required placeholder="Why are you a good fit? Mention projects or past experience..."
+                        class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-gray-400 mb-1">Contact Email / Phone</label>
+                    <input type="text" id="apply-contact" required placeholder="your.name@anurag.edu.in or phone number"
+                        class="w-full bg-[#1c1c1e] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:border-[#ff9a2c]">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeApplyModal()" class="flex-1 bg-white/5 hover:bg-white/10 text-gray-300 font-bold py-2.5 rounded-xl transition text-sm">Cancel</button>
+                    <button type="submit" class="flex-1 bg-[#ff9a2c] text-black font-extrabold py-2.5 rounded-xl transition text-sm">Send Application</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Firebase Script -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, doc, onSnapshot, query, orderBy, where, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyClARhFkDSzzLC1gmZbG1GNTU1j-6Iqr4g",
+            authDomain: "activestudent-cloudolog.firebaseapp.com",
+            projectId: "activestudent-cloudolog",
+            storageBucket: "activestudent-cloudolog.firebasestorage.app",
+            messagingSenderId: "758871430641",
+            appId: "1:758871430641:web:9cf49554e093a7e5a2e050"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        let currentUser = null;
+        let allPosts = [];
+        let activeCategory = "All";
+
+        // Verified AU Alumni Mentors Directory
+        const ALUMNI_DIRECTORY = [
+            { id: "a1", name: "Pooja Reddy", company: "Google", role: "Software Engineer III", batch: "2021 CSE", domain: "Cloud & Backend", experienceYears: 4, bio: "Ex-Google intern, full-time SWE. Specializes in Go, Distributed Systems, and DSA interviews." },
+            { id: "a2", name: "Kiran Kumar", company: "Microsoft", role: "Product Manager", batch: "2019 IT", domain: "Product Strategy & AI", experienceYears: 6, bio: "Product lead at Azure Cloud. Mentoring students on product cases, system design & career pivot." },
+            { id: "a3", name: "Sai Sneha", company: "Amazon AWS", role: "Solutions Architect", batch: "2020 ECE", domain: "DevOps & Cloud Architecture", experienceYears: 5, bio: "AWS Certified Solutions Architect Professional. Helping AU peers crack AWS & cloud certs." },
+            { id: "a4", name: "Rohit Varma", company: "Qualcomm", role: "Firmware Engineer", batch: "2022 ECE", domain: "Embedded Systems & IoT", experienceYears: 3, bio: "Qualcomm Modem team. Guiding hardware, VLSI, and C/C++ competitive coders." }
+        ];
+
+        // Auth
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('user-display').innerText = user.displayName || user.email.split('@')[0];
+                listenPosts();
+            } else {
+                window.location.href = 'login.html';
+            }
+        });
+
+        window.logout = () => signOut(auth);
+
+        // Tab Switching
+        window.switchTab = (tabIndex) => {
+            for (let i = 0; i < 3; i++) {
+                document.getElementById(`tab-${i}`).classList.toggle('active', i === tabIndex);
+                document.getElementById(`tab-${i}`).classList.toggle('text-gray-400', i !== tabIndex);
+                document.getElementById(`section-${i}`).classList.toggle('hidden', i !== tabIndex);
+            }
+            if (tabIndex === 2) renderAlumni();
+        };
+
+        // Realtime Firestore Posts Listener
+        function listenPosts() {
+            const q = query(collection(db, "konkt_posts"), orderBy("createdAt", "desc"));
+            onSnapshot(q, (snapshot) => {
+                allPosts = [];
+                snapshot.forEach(doc => {
+                    allPosts.push({ id: doc.id, ...doc.data() });
+                });
+                renderFeed();
+                renderMyPosts();
+            }, (error) => {
+                console.error("Firestore listen error: ", error);
+            });
+        }
+
+        // Render Feed
+        function renderFeed() {
+            const container = document.getElementById('posts-container');
+            const searchVal = document.getElementById('feed-search').value.toLowerCase();
+
+            const filtered = allPosts.filter(p => {
+                const matchesCat = activeCategory === "All" || p.category === activeCategory;
+                const matchesSearch = !searchVal || 
+                    (p.title && p.title.toLowerCase().includes(searchVal)) ||
+                    (p.requirements && p.requirements.toLowerCase().includes(searchVal)) ||
+                    (p.skills && p.skills.some(s => s.toLowerCase().includes(searchVal)));
+                return matchesCat && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-[#161617] border border-white/5 rounded-2xl p-12 text-center text-gray-500">
+                        <div class="text-4xl mb-2">🔍</div>
+                        <p class="font-bold text-white mb-1">No roles found</p>
+                        <p class="text-xs">Be the first to create a post in this category!</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(p => `
+                <div class="bg-[#161617] border border-white/10 hover:border-[#ff9a2c]/50 rounded-2xl p-5 transition space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="pill-badge bg-[#ff9a2c]/20 text-[#ff9a2c]">${p.category || 'General'}</span>
+                            <span class="text-xs text-gray-500">• By ${p.authorName || 'Student'}</span>
+                        </div>
+                        <span class="text-xs font-bold ${p.status === 'open' ? 'text-green-400' : 'text-gray-500 uppercase'}">${p.status || 'open'}</span>
+                    </div>
+
+                    <h3 class="text-lg font-bold text-white">${escapeHtml(p.title || '')}</h3>
+                    <p class="text-sm text-gray-300 leading-relaxed">${escapeHtml(p.requirements || '')}</p>
+
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        ${(p.skills || []).map(s => `<span class="text-[11px] bg-white/5 border border-white/10 text-gray-300 px-2 py-0.5 rounded-md font-mono">${escapeHtml(s)}</span>`).join('')}
+                    </div>
+
+                    <div class="flex items-center justify-between pt-3 border-t border-white/5">
+                        <div class="text-xs text-[#ff9a2c] font-semibold">
+                            🎁 Perk: ${escapeHtml(p.bountyPerks || 'Experience')}
+                        </div>
+                        ${p.authorId !== (currentUser ? currentUser.uid : '') ? `
+                            <button onclick="openApplyModal('${p.id}', '${escapeHtml(p.title || '')}')" 
+                                class="bg-[#ff9a2c] hover:bg-[#ffaa4c] text-black font-extrabold text-xs px-4 py-2 rounded-lg transition">
+                                Apply / Connect
+                            </button>
+                        ` : `
+                            <span class="text-xs text-gray-500 font-bold">Your Post</span>
+                        `}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Render My Posts
+        function renderMyPosts() {
+            const container = document.getElementById('my-posts-container');
+            if (!currentUser) return;
+
+            const myPosts = allPosts.filter(p => p.authorId === currentUser.uid);
+            document.getElementById('my-posts-count').innerText = `${myPosts.length} post(s)`;
+
+            if (myPosts.length === 0) {
+                container.innerHTML = `<div class="bg-[#161617] border border-white/5 rounded-2xl p-8 text-center text-gray-500 text-xs">No posts yet. Fill the form above to hire peers!</div>`;
+                return;
+            }
+
+            container.innerHTML = myPosts.map(p => `
+                <div class="bg-[#161617] border border-white/10 rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="pill-badge bg-white/10 text-gray-300">${p.category}</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="togglePostStatus('${p.id}', '${p.status}')" class="text-xs font-bold px-3 py-1 rounded-md ${p.status === 'open' ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-gray-500/10 text-gray-400 border border-gray-500/20'}">
+                                ${p.status === 'open' ? 'Mark Closed' : 'Mark Open'}
+                            </button>
+                            <button onclick="deletePost('${p.id}')" class="text-xs text-red-400 hover:text-red-300 font-bold px-2 py-1">Delete</button>
+                        </div>
+                    </div>
+                    <h4 class="text-base font-bold text-white">${escapeHtml(p.title)}</h4>
+                    <p class="text-xs text-gray-400">${escapeHtml(p.requirements)}</p>
+                    <div class="text-xs text-gray-500 flex items-center justify-between pt-2">
+                        <span>Applicants: ${(p.applicants || []).length} student(s)</span>
+                        <span class="text-[#ff9a2c] font-semibold">${p.bountyPerks}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Render Alumni Mentors
+        function renderAlumni() {
+            const grid = document.getElementById('alumni-grid');
+            grid.innerHTML = ALUMNI_DIRECTORY.map(m => `
+                <div class="bg-[#161617] border border-white/10 hover:border-white/20 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-[#ff9a2c] bg-[#ff9a2c]/10 border border-[#ff9a2c]/20 px-2 py-0.5 rounded-md">${m.company}</span>
+                            <span class="text-xs text-gray-400 font-medium">${m.batch}</span>
+                        </div>
+                        <h3 class="text-lg font-extrabold text-white">${m.name}</h3>
+                        <p class="text-xs text-gray-300 font-semibold mb-2">${m.role} • ${m.experienceYears} yrs exp</p>
+                        <p class="text-xs text-gray-400 leading-relaxed">${m.bio}</p>
+                    </div>
+
+                    <div class="pt-3 border-t border-white/5 flex items-center justify-between">
+                        <span class="text-xs text-gray-500 font-mono">${m.domain}</span>
+                        <button onclick="requestAlumniConnect('${m.name}', '${m.company}')" class="bg-white/10 hover:bg-white/20 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition">
+                            Request 1:1 Session
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Filter Helpers
+        window.setCategory = (cat) => {
+            activeCategory = cat;
+            document.querySelectorAll('.cat-chip').forEach(c => {
+                c.classList.toggle('bg-[#ff9a2c]', c.innerText === cat);
+                c.classList.toggle('text-black', c.innerText === cat);
+                c.classList.toggle('bg-white/5', c.innerText !== cat);
+                c.classList.toggle('text-gray-300', c.innerText !== cat);
+            });
+            renderFeed();
+        };
+
+        window.filterPosts = () => renderFeed();
+
+        // Create Post Action
+        window.handleCreatePost = async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const category = document.getElementById('post-category').value;
+            const title = document.getElementById('post-title').value.trim();
+            const requirements = document.getElementById('post-description').value.trim();
+            const skills = document.getElementById('post-skills').value.split(',').map(s => s.trim()).filter(Boolean);
+            const bounty = document.getElementById('post-bounty').value.trim();
+
+            const btn = document.getElementById('btn-submit-post');
+            btn.disabled = true;
+            btn.innerText = "Publishing...";
+
+            try {
+                await addDoc(collection(db, "konkt_posts"), {
+                    title,
+                    category,
+                    requirements,
+                    skills,
+                    bountyPerks: bounty,
+                    authorId: currentUser.uid,
+                    authorName: currentUser.displayName || currentUser.email.split('@')[0],
+                    authorEmail: currentUser.email,
+                    status: "open",
+                    applicants: [],
+                    createdAt: serverTimestamp()
+                });
+
+                document.getElementById('create-post-form').reset();
+                switchTab(0);
+                alert('Post published successfully to KONKT General Feed!');
+            } catch (err) {
+                alert('Failed to publish post: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Publish Role to KONKT Feed";
+            }
+        };
+
+        // Post Status Toggle & Delete
+        window.togglePostStatus = async (postId, currentStatus) => {
+            const newStatus = currentStatus === 'open' ? 'closed' : 'open';
+            await updateDoc(doc(db, "konkt_posts", postId), { status: newStatus });
+        };
+
+        window.deletePost = async (postId) => {
+            if (confirm('Are you sure you want to delete this post?')) {
+                await deleteDoc(doc(db, "konkt_posts", postId));
+            }
+        };
+
+        // Apply Modal
+        window.openApplyModal = (postId, title) => {
+            document.getElementById('apply-post-id').value = postId;
+            document.getElementById('apply-modal-title').innerText = `Apply: ${title}`;
+            document.getElementById('apply-modal').classList.remove('hidden');
+        };
+
+        window.closeApplyModal = () => {
+            document.getElementById('apply-modal').classList.add('hidden');
+            document.getElementById('apply-message').value = '';
+            document.getElementById('apply-contact').value = '';
+        };
+
+        window.handleApplySubmit = async (e) => {
+            e.preventDefault();
+            const postId = document.getElementById('apply-post-id').value;
+            const message = document.getElementById('apply-message').value.trim();
+            const contact = document.getElementById('apply-contact').value.trim();
+
+            try {
+                await addDoc(collection(db, "konkt_applications"), {
+                    postId,
+                    applicantId: currentUser.uid,
+                    applicantName: currentUser.displayName || currentUser.email.split('@')[0],
+                    applicantEmail: currentUser.email,
+                    message,
+                    contact,
+                    appliedAt: serverTimestamp()
+                });
+                closeApplyModal();
+                alert('Your application has been delivered to the student team!');
+            } catch (err) {
+                alert('Application failed: ' + err.message);
+            }
+        };
+
+        window.requestAlumniConnect = async (alumniName, company) => {
+            const topic = prompt(`Request 1-on-1 Mentorship with ${alumniName} (${company}):\nEnter your goal/topic (e.g. Mock Interview, Resume Review):`);
+            if (!topic) return;
+
+            try {
+                await addDoc(collection(db, "konkt_alumni_requests"), {
+                    alumniName,
+                    company,
+                    studentId: currentUser.uid,
+                    studentName: currentUser.displayName || currentUser.email.split('@')[0],
+                    studentEmail: currentUser.email,
+                    topic,
+                    status: "pending",
+                    requestedAt: serverTimestamp()
+                });
+                alert(`Mentorship request submitted to ${alumniName}! They will connect via your college email.`);
+            } catch (err) {
+                alert('Request failed: ' + err.message);
+            }
+        };
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag] || tag));
+        }
+    </script>
+</body>
+</html>
