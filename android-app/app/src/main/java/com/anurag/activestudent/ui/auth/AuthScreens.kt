@@ -59,7 +59,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anurag.activestudent.R
 import com.anurag.activestudent.data.FirebaseRepo
+import com.anurag.activestudent.ui.components.AnimatedSvgView
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.ErrorBanner
 import com.anurag.activestudent.ui.components.GlassCard
@@ -282,6 +284,14 @@ fun LoginScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AnimatedSvgView(
+                assetName = "aload.svg",
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .height(110.dp),
+                fallbackDrawableId = R.drawable.logo_aload
+            )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = TextMain, fontWeight = FontWeight.ExtraBold)) {
@@ -516,6 +526,14 @@ fun RegisterScreen(
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AnimatedSvgView(
+                assetName = "aload.svg",
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(95.dp),
+                fallbackDrawableId = R.drawable.logo_aload
+            )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = TextMain, fontWeight = FontWeight.ExtraBold)) {

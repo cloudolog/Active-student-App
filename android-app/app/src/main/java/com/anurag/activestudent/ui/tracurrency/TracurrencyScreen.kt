@@ -61,10 +61,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anurag.activestudent.R
 import com.anurag.activestudent.data.LedgerTx
 import com.anurag.activestudent.data.TracurrencyEvent
 import com.anurag.activestudent.data.formatRupees
 import com.anurag.activestudent.data.formatShortDate
+import com.anurag.activestudent.ui.components.AnimatedSvgView
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.ErrorBanner
 import com.anurag.activestudent.ui.components.GlassCard
@@ -173,6 +175,46 @@ fun TracurrencyScreen(
         }
 
         if (selectedEvent == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF141416))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        StatusPill("CAMPUS TRACURRENCY", AccentOrange)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Transparent Event Budgets & Ledgers",
+                            color = TextMain,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Real-time fund tracking, atomic UPI credits, and verified event debits.",
+                            color = TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    AnimatedSvgView(
+                        assetName = "wallet.svg",
+                        modifier = Modifier
+                            .size(105.dp, 80.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        fallbackDrawableId = R.drawable.anim_wallet
+                    )
+                }
+            }
+
             if (state.isLoading) {
                 LoadingBox("Loading financial rooms...")
             } else if (state.events.isEmpty()) {

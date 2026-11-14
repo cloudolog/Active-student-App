@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,6 +57,8 @@ import com.anurag.activestudent.ui.auth.LoginScreen
 import com.anurag.activestudent.ui.auth.RegisterScreen
 import com.anurag.activestudent.ui.canteen.CanteenScreen
 import com.anurag.activestudent.ui.canteen.CanteenViewModel
+import com.anurag.activestudent.R
+import com.anurag.activestudent.ui.components.AnimatedSvgView
 import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.hub.HubScreen
 import com.anurag.activestudent.ui.hub.HubViewModel
@@ -108,7 +111,32 @@ private fun ActiveStudentRoot() {
                     .background(BgDark),
                 contentAlignment = Alignment.Center
             ) {
-                LoadingBox("Connecting to Active Student...")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    AnimatedSvgView(
+                        assetName = "aload.svg",
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(200.dp),
+                        fallbackDrawableId = R.drawable.logo_aload
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "ACTIVE STUDENT",
+                        color = AccentOrange,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.sp,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Connecting to campus server...",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
 

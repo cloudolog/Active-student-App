@@ -48,15 +48,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anurag.activestudent.R
 import com.anurag.activestudent.data.Candidate
 import com.anurag.activestudent.data.ElectionRoom
 import com.anurag.activestudent.data.UserVote
 import com.anurag.activestudent.data.formatShortDate
+import com.anurag.activestudent.ui.components.AnimatedSvgView
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
 import com.anurag.activestudent.ui.components.ErrorBanner
@@ -167,6 +170,46 @@ fun VotingScreen(
         }
 
         if (selectedRoom == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF141416))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        StatusPill("LIVE VOTING & QUIZ", AccentOrange)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Participate & Make Your Voice Heard",
+                            color = TextMain,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Encrypted elections, candidate manifests, and real-time result tallies.",
+                            color = TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    AnimatedSvgView(
+                        assetName = "quiz.svg",
+                        modifier = Modifier
+                            .size(105.dp, 75.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        fallbackDrawableId = R.drawable.anim_quiz
+                    )
+                }
+            }
+
             if (!state.isAdmin) {
                 TabRow(
                     selectedTabIndex = state.selectedTab,

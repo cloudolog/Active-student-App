@@ -1,6 +1,10 @@
 package com.anurag.activestudent.ui.components
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,12 +43,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.SubcomposeAsyncImage
 import com.anurag.activestudent.ui.theme.AccentOrange
 import com.anurag.activestudent.ui.theme.CardBg
@@ -57,6 +64,8 @@ import com.anurag.activestudent.ui.theme.TextMuted
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import androidx.compose.foundation.text.KeyboardOptions
+import java.io.InputStreamReader
+import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun GlassCard(
@@ -321,6 +330,104 @@ private fun generateQrBitmap(content: String, sizePx: Int): Bitmap? {
         }
     } catch (_: Exception) {
         null
+    }
+}
+
+// In-memory cache for asset SVG content strings
+private val svgCache = ConcurrentHashMap<String, String>()
+
+fun loadSvgContent(context: Context, assetFileName: String): String {
+    return svgCache.computeIfAbsent(assetFileName) {
+        try {
+            context.assets.open("animations/$assetFileName").use { stream ->
+                InputStreamReader(stream, Charsets.UTF_8).readText()
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+}
+
+/**
+ * High-performance animated SVG renderer with full support for CSS @keyframes,
+ * gradients, glow filters, and fluid spring easings. Falls back to drawable resource if asset missing.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun AnimatedSvgView(
+    assetName: String,
+    modifier: Modifier = Modifier,
+    fallbackDrawableId: Int? = null
+) {
+    val context = LocalContext.current
+    val svgContent = remember(assetName) { loadSvgContent(context, assetName) }
+
+    if (svgContent.isNotBlank()) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(0) // Transparent
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    setInitialScale(100)
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        loadWithOverviewMode = true
+                        useWideViewPort = true
+                        displayZoomControls = false
+                        builtInZoomControls = false
+                        setSupportZoom(false)
+                    }
+                    setOnTouchListener { _, _ -> false }
+
+                    val html = """
+                        <!DOCTYPE html>
+                        <html>
+                        <head>
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                        <style>
+                            * { margin: 0; padding: 0; box-sizing: border-box; }
+                            html, body {
+                                width: 100%;
+                                height: 100%;
+                                background-color: transparent;
+                                overflow: hidden;
+                                display: flex;
+                                align-items: center;
+                                justify-content: center;
+                            }
+                            svg {
+                                width: 100%;
+                                height: 100%;
+                                max-width: 100%;
+                                max-height: 100%;
+                                display: block;
+                            }
+                        </style>
+                        </head>
+                        <body>
+                            $svgContent
+                        </body>
+                        </html>
+                    """.trimIndent()
+                    loadDataWithBaseURL("file:///android_asset/animations/", html, "text/html", "UTF-8", null)
+                }
+            }
+        )
+    } else if (fallbackDrawableId != null) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(id = fallbackDrawableId),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

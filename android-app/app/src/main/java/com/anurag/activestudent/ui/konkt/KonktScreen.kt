@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anurag.activestudent.R
 import com.anurag.activestudent.data.AlumniConnectRequest
 import com.anurag.activestudent.data.AlumniProfile
 import com.anurag.activestudent.data.FirebaseRepo
@@ -90,6 +91,7 @@ import com.anurag.activestudent.data.KonktPost
 import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.data.formatDateTime
 import com.anurag.activestudent.data.formatShortDate
+import com.anurag.activestudent.ui.components.AnimatedSvgView
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.GlassCard
 import com.anurag.activestudent.ui.components.LoadingBox
@@ -306,6 +308,12 @@ private fun KonktTopHeader(
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedSvgView(
+                    assetName = "knkt.svg",
+                    modifier = Modifier.size(36.dp),
+                    fallbackDrawableId = R.drawable.anim_konkt
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = TextMain, fontWeight = FontWeight.ExtraBold)) {
@@ -405,21 +413,34 @@ private fun GeneralFeedSection(
                     )
                     .padding(16.dp)
             ) {
-                Column {
-                    StatusPill("CAMPUS TALENT EXCHANGE", AccentOrange)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Need a teammate, tutor, or event crew?",
-                        color = TextMain,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Browse openings posted by Anurag University students or publish your own role requirements in seconds.",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        StatusPill("CAMPUS TALENT EXCHANGE", AccentOrange)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Need a teammate, tutor, or event crew?",
+                            color = TextMain,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 17.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Browse openings posted by Anurag University students or publish your own role requirements in seconds.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    AnimatedSvgView(
+                        assetName = "knkt.svg",
+                        modifier = Modifier
+                            .size(100.dp, 80.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        fallbackDrawableId = R.drawable.anim_konkt
                     )
                 }
             }

@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "com.anurag.activestudent"
-    compileSdk = 36
+    compileSdk {
+        version = release(36) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.anurag.activestudent"
