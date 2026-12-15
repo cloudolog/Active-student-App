@@ -1,0 +1,134 @@
+rules_version = '2';
+
+// Firestore rules for the Active Student app (project: active-student-app).
+// Admins are recognised by their sign-in email, the same addresses as FirebaseRepo.kt.
+// Deploy: Firebase console > Firestore > Rules > paste > Publish   (or `firebase deploy --only firestore:rules`)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function email() { return request.auth.token.get('email', '').lower(); }
+
+    function isSuper()         { return signedIn() && email() == 'cloudolog@gmail.com'; }
+    function isVotingAdmin()   { return signedIn() && (email() == 'voting@anurag.edu.in' || isSuper()); }
+    function isMoneyAdmin()    { return signedIn() && (email() == 'tracurrency@anurag.edu.in' || isSuper()); }
+    function isCanteenAdmin()  { return signedIn() && (email() == 'canteen@anurag.edu.in' || isSuper()); }
+
+    // The role the app writes for this email (AuthViewModel); stops students promoting themselves.
+    function expectedRole() {
+      return isSuper() ? 'super_admin'
+        : email() == 'voting@anurag.edu.in' ? 'voting_admin'
+        : email() == 'tracurrency@anurag.edu.in' ? 'tracurrency_admin'
+        : email() == 'canteen@anurag.edu.in' ? 'canteen_admin'
+        : 'student';
+    }
+
+    // Update touches only these fields.
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ---------- profiles ----------
+    match /users/{userId} {
+      allow read: if uid() == userId || isSuper();
+      allow create: if uid() == userId
+        && (!('role' in request.resource.data) || request.resource.data.role == expectedRole());
+      allow update: if uid() == userId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+            || request.resource.data.role == expectedRole());
+
+      // One ballot per election, written once, never edited.
+      match /votes/{electionId} {
+        allow read: if uid() == userId;
+        allow create: if uid() == userId;
+      }
+    }
+
+    match /follows/{edgeId} {
+      allow read, delete: if signedIn()
+        && (resource.data.followerId == uid() || resource.data.followeeId == uid());
+      allow create: if signedIn()
+        && request.resource.data.followerId == uid()
+        && edgeId == uid() + '_' + request.resource.data.followeeId;
+    }
+
+    // ---------- Poll & Quiz ----------
+    match /elections/{electionId} {
+      allow read: if signedIn();
+      allow write: if isVotingAdmin();
+    }
+
+    match /candidates/{candidateId} {
+      allow read: if signedIn();
+      allow create, delete: if isVotingAdmin();
+      // Students may only add exactly one vote, in the same transaction that records their ballot.
+      allow update: if isVotingAdmin() || (signedIn()
+        && onlyChanges(['voteCount'])
+        && request.resource.data.voteCount == resource.data.get('voteCount', 0) + 1
+        && !exists(/databases/$(database)/documents/users/$(uid())/votes/$(resource.data.electionId))
+        && existsAfter(/databases/$(database)/documents/users/$(uid())/votes/$(resource.data.electionId)));
+    }
+
+    // ---------- KONKT ----------
+    match /konkt_posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.authorId == uid();
+      // Author edits freely; anyone else may only append their application.
+      allow update: if signedIn() && (resource.data.authorId == uid() || isSuper()
+        || (onlyChanges(['applicants', 'applicantCount'])
+            && request.resource.data.applicantCount == resource.data.get('applicantCount', 0) + 1));
+      allow delete: if signedIn() && (resource.data.authorId == uid() || isSuper());
+    }
+
+    match /konkt_alumni_requests/{requestId} {
+      allow read: if signedIn() && (resource.data.studentId == uid() || isSuper());
+      allow create: if signedIn() && request.resource.data.studentId == uid();
+      allow update, delete: if isSuper();
+    }
+
+    // ---------- Tracurrency (public ledgers) ----------
+    match /tracurrency_events/{eventId} {
+      allow read: if signedIn();
+      allow write: if isMoneyAdmin();
+    }
+
+    match /ledger/{txId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.type == 'credit'
+        && request.resource.data.amount > 0
+        && request.resource.data.userEmail.lower() == email();
+      allow update, delete: if isMoneyAdmin();
+    }
+
+    match /expenditures/{txId} {
+      allow read: if signedIn();
+      allow write: if isMoneyAdmin();
+    }
+
+    // ---------- Canteen ----------
+    match /canteen_menu/{itemId} {
+      allow read: if signedIn();
+      allow create, delete: if isCanteenAdmin();
+      // Placing an order lowers stock; only staff can raise it or edit items.
+      allow update: if isCanteenAdmin() || (signedIn()
+        && onlyChanges(['stock'])
+        && request.resource.data.stock < resource.data.stock
+        && request.resource.data.stock >= 0);
+    }
+
+    match /canteen_orders/{orderDocId} {
+      allow read: if signedIn() && (resource.data.userId == uid() || isCanteenAdmin());
+      allow create: if signedIn()
+        && request.resource.data.userId == uid()
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isCanteenAdmin();
+    }
+
+    match /carts/{userId} {
+      allow read, write: if uid() == userId;
+    }
+  }
+}

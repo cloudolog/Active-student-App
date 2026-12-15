@@ -1,6 +1,7 @@
 package com.anurag.activestudent
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
@@ -20,6 +21,9 @@ class ActiveStudentApp : Application() {
                 .build()
             FirebaseApp.initializeApp(this, options)
         }
+
+        // Debug builds log every Firestore query, so a PERMISSION_DENIED names the collection it hit.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) FirebaseFirestore.setLoggingEnabled(true)
 
         try {
             val settings = FirebaseFirestoreSettings.Builder()
