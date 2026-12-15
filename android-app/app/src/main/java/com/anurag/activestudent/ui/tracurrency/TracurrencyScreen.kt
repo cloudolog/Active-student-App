@@ -1,15 +1,8 @@
 package com.anurag.activestudent.ui.tracurrency
 
 import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,30 +12,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,497 +41,172 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.anurag.activestudent.R
+import androidx.core.net.toUri
 import com.anurag.activestudent.data.LedgerTx
 import com.anurag.activestudent.data.TracurrencyEvent
 import com.anurag.activestudent.data.formatRupees
 import com.anurag.activestudent.data.formatShortDate
-import com.anurag.activestudent.ui.components.AnimatedSvgView
+import com.anurag.activestudent.ui.components.AppCard
+import com.anurag.activestudent.ui.components.AppScaffold
 import com.anurag.activestudent.ui.components.AppTextField
-import com.anurag.activestudent.ui.components.ErrorBanner
-import com.anurag.activestudent.ui.components.GlassCard
+import com.anurag.activestudent.ui.components.ChoiceChips
+import com.anurag.activestudent.ui.components.ConfirmDialog
+import com.anurag.activestudent.ui.components.DonutChart
+import com.anurag.activestudent.ui.components.EmptyState
+import com.anurag.activestudent.ui.components.ListPadding
+import com.anurag.activestudent.ui.components.ListSpacing
 import com.anurag.activestudent.ui.components.LoadingBox
+import com.anurag.activestudent.ui.components.Metric
 import com.anurag.activestudent.ui.components.QrCodeImage
 import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.components.StripePaymentSheet
-import com.anurag.activestudent.ui.theme.AccentOrange
-import com.anurag.activestudent.ui.theme.BgDark
-import com.anurag.activestudent.ui.theme.BlueInfo
-import com.anurag.activestudent.ui.theme.CardBg
-import com.anurag.activestudent.ui.theme.GreenSoft
-import com.anurag.activestudent.ui.theme.GreenSuccess
-import com.anurag.activestudent.ui.theme.RedDanger
-import com.anurag.activestudent.ui.theme.TextMain
-import com.anurag.activestudent.ui.theme.TextMuted
+import com.anurag.activestudent.ui.theme.success
 import java.util.Locale
 
+private const val UPI_URI = "upi://pay?pa=tej.2334-6@waaxis&pn=Tracurrency&cu=INR"
+private val NumberKeyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+
 @Composable
-fun TracurrencyScreen(
-    state: TracurrencyUiState,
-    viewModel: TracurrencyViewModel
-) {
-    var showCreateDialog by remember { mutableStateOf(false) }
-    val selectedEvent = state.selectedEvent
+fun TracurrencyScreen(state: TracurrencyUiState, viewModel: TracurrencyViewModel) {
+    var showCreate by remember { mutableStateOf(false) }
+    val event = state.selectedEvent
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgDark)
+    AppScaffold(
+        title = event?.fundTitle ?: "Tracurrency",
+        subtitle = if (state.isAdmin) "Admin" else "Transparent event funds",
+        onBack = event?.let { { viewModel.exitEvent() } },
+        error = state.errorMessage,
+        success = state.successMessage,
+        onClearMessages = viewModel::clearMessages,
+        floatingActionButton = {
+            if (state.isAdmin && event == null) {
+                ExtendedFloatingActionButton(
+                    onClick = { showCreate = true },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("New room") }
+                )
+            }
+        }
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                if (selectedEvent != null) {
-                    IconButton(onClick = { viewModel.exitEvent() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = TextMain
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                Column {
-                    Text(
-                        text = selectedEvent?.fundTitle ?: "Tracurrency",
-                        color = TextMain,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = if (state.isAdmin) "Admin Tracurrency Control" else "Transparent Campus Tracurrency",
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
+        when {
+            event != null -> EventDetail(event, state, viewModel)
+            state.isLoading -> LoadingBox("Loading rooms…")
+            state.events.isEmpty() -> EmptyState(Icons.Default.AccountBalanceWallet, "No fund rooms yet")
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
+                items(state.events, key = { it.id }) { ev ->
+                    EventCard(ev, state.isAdmin, onOpen = { viewModel.openEvent(ev) }, onDelete = { viewModel.deleteRoom(ev.id) })
                 }
             }
-
-            if (state.isAdmin && selectedEvent == null) {
-                Button(
-                    onClick = { showCreateDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New Room", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-            } else if (state.isAdmin) {
-                StatusPill(text = "ADMIN", color = AccentOrange)
-            }
-        }
-
-        if (!state.errorMessage.isNullOrBlank()) {
-            Box(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                ErrorBanner(message = state.errorMessage, onDismiss = { viewModel.clearMessages() })
-            }
-        }
-        if (!state.successMessage.isNullOrBlank()) {
-            Surface(
-                color = GreenSoft,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, GreenSuccess.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(state.successMessage, color = GreenSuccess, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.clearMessages() }) {
-                        Text("OK", color = GreenSuccess, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        if (selectedEvent == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF141416))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        StatusPill("CAMPUS TRACURRENCY", AccentOrange)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Transparent Event Budgets & Ledgers",
-                            color = TextMain,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Real-time fund tracking, atomic UPI credits, and verified event debits.",
-                            color = TextMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    AnimatedSvgView(
-                        assetName = "wallet.svg",
-                        modifier = Modifier
-                            .size(105.dp, 80.dp)
-                            .clip(RoundedCornerShape(10.dp)),
-                        fallbackDrawableId = R.drawable.anim_wallet
-                    )
-                }
-            }
-
-            if (state.isLoading) {
-                LoadingBox("Loading financial rooms...")
-            } else if (state.events.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No active financial rooms found.", color = TextMuted)
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(state.events, key = { it.id }) { ev ->
-                        TracurrencyLobbyCard(
-                            event = ev,
-                            isAdmin = state.isAdmin,
-                            onOpen = { viewModel.openEvent(ev) },
-                            onDelete = { viewModel.deleteRoom(ev.id) }
-                        )
-                    }
-                }
-            }
-        } else {
-            EventDetailContent(
-                event = selectedEvent,
-                state = state,
-                viewModel = viewModel
-            )
         }
     }
 
-    if (showCreateDialog) {
-        var title by remember { mutableStateOf("") }
-        var budget by remember { mutableStateOf("") }
-        var minContrib by remember { mutableStateOf("") }
-        var fixedContrib by remember { mutableStateOf("") }
+    if (showCreate) CreateRoomDialog(onDismiss = { showCreate = false }) { title, budget, min, fixed ->
+        viewModel.createRoom(title, budget, min, fixed)
+        showCreate = false
+    }
+}
 
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            containerColor = CardBg,
-            title = { Text("Create Financial Room", color = TextMain, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppTextField(value = title, onValueChange = { title = it }, label = "Event / Room Title", placeholder = "e.g. InnoQuest #5")
-                    AppTextField(
-                        value = budget,
-                        onValueChange = { budget = it },
-                        label = "Initial Budget (₹)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    AppTextField(
-                        value = minContrib,
-                        onValueChange = { minContrib = it },
-                        label = "Min Contribution (₹, optional)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    AppTextField(
-                        value = fixedContrib,
-                        onValueChange = { fixedContrib = it },
-                        label = "Fixed Contribution (₹, optional)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.createRoom(title, budget, minContrib, fixedContrib)
-                        showCreateDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black)
-                ) { Text("Create Room", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
+@Composable
+private fun EventCard(event: TracurrencyEvent, isAdmin: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    AppCard(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(event.fundTitle, style = MaterialTheme.typography.titleMedium)
+                Text("Created ${formatShortDate(event.createdAtMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (isAdmin) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "Delete room") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Metric("Budget", formatRupees(event.fundsGiven))
+            when {
+                event.fixedContribution > 0 -> Metric("Fixed contribution", formatRupees(event.fixedContribution))
+                event.minContribution > 0 -> Metric("Min contribution", formatRupees(event.minContribution))
+            }
+        }
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = "Delete room?",
+            text = "“${event.fundTitle}” will be deleted.",
+            confirmLabel = "Delete",
+            onConfirm = onDelete,
+            onDismiss = { confirmDelete = false },
+            destructive = true
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TracurrencyLobbyCard(
-    event: TracurrencyEvent,
-    isAdmin: Boolean,
-    onOpen: () -> Unit,
-    onDelete: () -> Unit
-) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(event.fundTitle, color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Created: ${formatShortDate(event.createdAtMillis)}",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
-            }
-            if (isAdmin) {
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete Room", tint = RedDanger)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column {
-                Text("INITIAL BUDGET", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = formatRupees(event.fundsGiven),
-                    color = TextMain,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-            }
-            if (event.fixedContribution > 0) {
-                Column {
-                    Text("FIXED CONTRIB", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = formatRupees(event.fixedContribution),
-                        color = AccentOrange,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                }
-            } else if (event.minContribution > 0) {
-                Column {
-                    Text("MIN DEPOSIT", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = formatRupees(event.minContribution),
-                        color = AccentOrange,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Text("View Tracurrency Details →", color = AccentOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun EventDetailContent(
-    event: TracurrencyEvent,
-    state: TracurrencyUiState,
-    viewModel: TracurrencyViewModel
-) {
-    var activeTab by remember { mutableIntStateOf(0) }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // KPI Summary Card
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            borderColor = AccentOrange.copy(alpha = 0.35f)
-        ) {
-            Text("LIVE BALANCE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = formatRupees(state.liveBalance),
-                color = AccentOrange,
-                fontSize = 30.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold
-            )
+private fun EventDetail(event: TracurrencyEvent, state: TracurrencyUiState, viewModel: TracurrencyViewModel) {
+    var tab by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        AppCard(Modifier.padding(16.dp)) {
+            Metric("Live balance", formatRupees(state.liveBalance), color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                MetricMini("Initial", formatRupees(event.fundsGiven), TextMain)
-                MetricMini("Collected", "+${formatRupees(state.totalCollected)}", GreenSuccess)
-                MetricMini("Spent", "-${formatRupees(state.totalSpent)}", RedDanger)
+            Row {
+                Metric("Initial", formatRupees(event.fundsGiven), Modifier.weight(1f))
+                Metric("Collected", "+${formatRupees(state.totalCollected)}", Modifier.weight(1f), MaterialTheme.colorScheme.success)
+                Metric("Spent", "−${formatRupees(state.totalSpent)}", Modifier.weight(1f), MaterialTheme.colorScheme.error)
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        TabRow(
-            selectedTabIndex = activeTab,
-            containerColor = BgDark,
-            contentColor = AccentOrange,
-            indicator = { tabPositions ->
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[activeTab]),
-                    color = AccentOrange
-                )
+        PrimaryTabRow(selectedTabIndex = tab) {
+            listOf("Ledger", if (state.isAdmin) "Expense" else "Contribute", "Analytics").forEachIndexed { i, label ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
             }
-        ) {
-            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Tracurrency", fontWeight = FontWeight.Bold) })
-            Tab(
-                selected = activeTab == 1,
-                onClick = { activeTab = 1 },
-                text = { Text(if (state.isAdmin) "Expense / Edit" else "Contribute", fontWeight = FontWeight.Bold) }
-            )
-            Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("Analytics", fontWeight = FontWeight.Bold) })
         }
-
-        when (activeTab) {
-            0 -> LedgerTab(state.credits, state.debits, state.isAdmin, onDeleteTx = { viewModel.deleteTx(it) })
+        when (tab) {
+            0 -> LedgerTab(state.credits, state.debits, state.isAdmin, viewModel::deleteTx)
             1 -> TransactTab(event, state.isAdmin, state.isActionBusy, viewModel)
-            2 -> AnalyticsTab(state.credits)
+            else -> AnalyticsTab(state.credits)
         }
     }
 }
 
 @Composable
-private fun MetricMini(label: String, value: String, color: Color) {
-    Column {
-        Text(label.uppercase(), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun LedgerTab(
-    credits: List<LedgerTx>,
-    debits: List<LedgerTx>,
-    isAdmin: Boolean,
-    onDeleteTx: (LedgerTx) -> Unit
-) {
+private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, isAdmin: Boolean, onDelete: (LedgerTx) -> Unit) {
     var showCredits by remember { mutableStateOf(true) }
-    val activeList = if (showCredits) credits else debits
-
-    LazyColumn(
-        contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val list = if (showCredits) credits else debits
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(
-                    selected = showCredits,
-                    onClick = { showCredits = true },
-                    label = { Text("Contributions (${credits.size})") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GreenSoft,
-                        selectedLabelColor = GreenSuccess
-                    )
-                )
-                FilterChip(
-                    selected = !showCredits,
-                    onClick = { showCredits = false },
-                    label = { Text("Expenditures (${debits.size})") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = RedDanger.copy(alpha = 0.2f),
-                        selectedLabelColor = RedDanger
-                    )
-                )
-            }
+            val labels = listOf("Contributions (${credits.size})", "Expenses (${debits.size})")
+            ChoiceChips(labels, labels[if (showCredits) 0 else 1], { showCredits = it == labels[0] })
         }
-
-        if (activeList.isEmpty()) {
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = if (showCredits) "No contributions recorded yet." else "No expenditures recorded yet.",
-                        color = TextMuted,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-        } else {
-            items(activeList, key = { "${it.collection}_${it.id}" }) { tx ->
-                val isCredit = tx.type == "credit"
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = if (isCredit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
-                                    color = TextMain,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                                if (tx.paymentMethod == "Stripe") {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .background(Color(0xFF635BFF).copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                                            .border(0.5.dp, Color(0xFF635BFF), RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    ) {
-                                        Text("STRIPE", color = Color(0xFF9E86FF), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-                                    }
-                                }
-                            }
-                            Text(
-                                text = if (isCredit) "${tx.desc} • ${tx.dateStr}" else "by ${tx.userName} • ${tx.dateStr}",
-                                color = TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
+        if (list.isEmpty()) {
+            item { EmptyState(Icons.Default.ReceiptLong, if (showCredits) "No contributions yet" else "No expenses yet") }
+        }
+        items(list, key = { "${it.collection}_${it.id}" }) { tx ->
+            val credit = tx.type == "credit"
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "${if (isCredit) "+" else "-"}${formatRupees(tx.amount)}",
-                                color = if (isCredit) GreenSuccess else RedDanger,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp
+                                if (credit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
+                                style = MaterialTheme.typography.titleSmall
                             )
-                            if (isAdmin) {
-                                IconButton(
-                                    onClick = { onDeleteTx(tx) },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Reverse", tint = RedDanger, modifier = Modifier.size(16.dp))
-                                }
+                            if (tx.paymentMethod == "Stripe") {
+                                Spacer(Modifier.width(6.dp))
+                                StatusPill("Card", MaterialTheme.colorScheme.secondary)
                             }
                         }
+                        Text(
+                            if (credit) "${tx.desc} · ${tx.dateStr}" else "by ${tx.userName} · ${tx.dateStr}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    Text(
+                        "${if (credit) "+" else "−"}${formatRupees(tx.amount)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (credit) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.error
+                    )
+                    if (isAdmin) IconButton(onClick = { onDelete(tx) }) { Icon(Icons.Default.Delete, contentDescription = "Reverse") }
                 }
             }
         }
@@ -551,272 +214,148 @@ private fun LedgerTab(
 }
 
 @Composable
-private fun TransactTab(
-    event: TracurrencyEvent,
-    isAdmin: Boolean,
-    isBusy: Boolean,
-    viewModel: TracurrencyViewModel
-) {
+private fun TransactTab(event: TracurrencyEvent, isAdmin: Boolean, isBusy: Boolean, viewModel: TracurrencyViewModel) {
     val context = LocalContext.current
-    var amount by remember(event.id) {
-        mutableStateOf(
-            if (!isAdmin && event.fixedContribution > 0) event.fixedContribution.toInt().toString() else ""
-        )
-    }
+    val fixed = event.fixedContribution
+    var amount by remember(event.id) { mutableStateOf(if (!isAdmin && fixed > 0) fixed.toInt().toString() else "") }
     var purpose by remember(event.id) { mutableStateOf("") }
-    var showStripeSheet by remember { mutableStateOf(false) }
-
+    var showCard by remember { mutableStateOf(false) }
     var editTitle by remember(event.id, event.fundTitle) { mutableStateOf(event.fundTitle) }
-    var editMin by remember(event.id, event.minContribution) {
-        mutableStateOf(if (event.minContribution > 0) event.minContribution.toInt().toString() else "")
-    }
-    var editFixed by remember(event.id, event.fixedContribution) {
-        mutableStateOf(if (event.fixedContribution > 0) event.fixedContribution.toInt().toString() else "")
+    var editMin by remember(event.id, event.minContribution) { mutableStateOf(event.minContribution.takeIf { it > 0 }?.toInt()?.toString().orEmpty()) }
+    var editFixed by remember(event.id, fixed) { mutableStateOf(fixed.takeIf { it > 0 }?.toInt()?.toString().orEmpty()) }
+
+    fun reset() {
+        if (isAdmin || fixed == 0.0) amount = ""
+        purpose = ""
     }
 
-    val upiUri = "upi://pay?pa=tej.2334-6@waaxis&pn=Tracurrency&cu=INR"
-
-    LazyColumn(
-        contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = if (isAdmin) "Record Expenditure (Debit)" else "Record Contribution (Credit)",
-                    color = TextMain,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(6.dp))
-                if (!isAdmin && event.fixedContribution > 0) {
-                    Text("Fixed contribution required: ${formatRupees(event.fixedContribution)}", color = AccentOrange, fontSize = 12.sp)
-                } else if (!isAdmin && event.minContribution > 0) {
-                    Text("Minimum contribution: ${formatRupees(event.minContribution)}", color = AccentOrange, fontSize = 12.sp)
+            AppCard {
+                Text(if (isAdmin) "Record expense" else "Contribute", style = MaterialTheme.typography.titleMedium)
+                when {
+                    isAdmin -> Unit
+                    fixed > 0 -> Text("Fixed amount: ${formatRupees(fixed)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    event.minContribution > 0 -> Text("Minimum: ${formatRupees(event.minContribution)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.height(12.dp))
-                AppTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = "Amount (₹)",
-                    placeholder = "e.g. 500",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-                Spacer(Modifier.height(10.dp))
-                AppTextField(
-                    value = purpose,
-                    onValueChange = { purpose = it },
-                    label = if (isAdmin) "Expense Description" else "Note / Purpose",
-                    placeholder = if (isAdmin) "e.g. Stage Lights" else "e.g. Event Pass"
-                )
-                Spacer(Modifier.height(14.dp))
-                if (!isAdmin) {
-                    val parsedAmt = amount.toDoubleOrNull() ?: 0.0
-                    val canPayStripe = parsedAmt > 0 &&
-                        (event.fixedContribution == 0.0 || parsedAmt == event.fixedContribution) &&
-                        (event.minContribution == 0.0 || parsedAmt >= event.minContribution)
-
-                    Button(
-                        onClick = { showStripeSheet = true },
-                        enabled = !isBusy && canPayStripe,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF635BFF), contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CreditCard, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextField(value = amount, onValueChange = { amount = it }, label = "Amount (₹)", keyboardOptions = NumberKeyboard)
+                    AppTextField(
+                        value = purpose,
+                        onValueChange = { purpose = it },
+                        label = if (isAdmin) "Expense description" else "Note",
+                        placeholder = if (isAdmin) "Stage lights" else "Event pass"
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (isAdmin) {
+                        Button(
+                            onClick = { viewModel.submitTransaction(amount, purpose, paymentMethod = "Cash"); reset() },
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Record expense") }
+                    } else {
+                        val amt = amount.toDoubleOrNull() ?: 0.0
+                        val valid = amt > 0 && (fixed == 0.0 || amt == fixed) &&
+                            (event.minContribution == 0.0 || amt >= event.minContribution)
+                        Button(onClick = { showCard = true }, enabled = !isBusy && valid, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (amount.isNotBlank()) "Pay ₹$amount with Stripe" else "Pay with Stripe Card",
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Text("Pay by card")
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.submitTransaction(amount, purpose, paymentMethod = "Offline/Cash")
-                            if (isAdmin || event.fixedContribution == 0.0) amount = ""
-                            purpose = ""
-                        },
-                        enabled = !isBusy,
-                        border = BorderStroke(1.dp, AccentOrange.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Record Cash / Offline Contribution", color = AccentOrange, fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            viewModel.submitTransaction(amount, purpose, paymentMethod = "Cash")
-                            if (isAdmin || event.fixedContribution == 0.0) amount = ""
-                            purpose = ""
-                        },
-                        enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Record Expenditure",
-                            fontWeight = FontWeight.Bold
-                        )
+                        OutlinedButton(
+                            onClick = { viewModel.submitTransaction(amount, purpose, paymentMethod = "Offline/Cash"); reset() },
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Record cash contribution") }
                     }
                 }
             }
         }
-
-        if (!isAdmin) {
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "CONTRIBUTE VIA UPI",
-                            color = TextMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        QrCodeImage(content = upiUri, size = 160.dp)
-                        Spacer(Modifier.height(10.dp))
-                        Text("Scan QR for direct UPI deposit", color = TextMuted, fontSize = 12.sp)
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upiUri)))
-                                } catch (_: Exception) {
-                                    // Safely ignore if no UPI app installed on device/emulator
-                                }
-                            },
-                            border = BorderStroke(1.dp, AccentOrange),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open UPI App", color = AccentOrange, fontWeight = FontWeight.Bold)
-                        }
+        item {
+            if (isAdmin) {
+                AppCard {
+                    Text("Room settings", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(value = editTitle, onValueChange = { editTitle = it }, label = "Title")
+                        AppTextField(value = editMin, onValueChange = { editMin = it }, label = "Min contribution (₹)", keyboardOptions = NumberKeyboard)
+                        AppTextField(value = editFixed, onValueChange = { editFixed = it }, label = "Fixed contribution (₹)", keyboardOptions = NumberKeyboard)
+                        Button(
+                            onClick = { viewModel.saveSettings(event.id, editTitle, editMin, editFixed) },
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Save settings") }
                     }
                 }
-            }
-        } else {
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Room Rules & Settings", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
-                    AppTextField(value = editTitle, onValueChange = { editTitle = it }, label = "Room Title")
-                    Spacer(Modifier.height(8.dp))
-                    AppTextField(
-                        value = editMin,
-                        onValueChange = { editMin = it },
-                        label = "Min Contribution (₹)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    AppTextField(
-                        value = editFixed,
-                        onValueChange = { editFixed = it },
-                        label = "Fixed Contribution (₹)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { viewModel.saveSettings(event.id, editTitle, editMin, editFixed) },
-                        enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentOrange, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Settings", fontWeight = FontWeight.Bold) }
+            } else {
+                AppCard {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Pay via UPI", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(12.dp))
+                        QrCodeImage(UPI_URI, size = 160.dp)
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, UPI_URI.toUri())) } }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open UPI app")
+                        }
+                    }
                 }
             }
         }
     }
 
-    if (showStripeSheet) {
-        val amt = amount.toDoubleOrNull() ?: 0.0
+    if (showCard) {
         val user = viewModel.getCurrentUser()
         StripePaymentSheet(
-            amount = amt,
-            itemDescription = "Tracurrency: ${event.fundTitle} - ${purpose.ifBlank { "Contribution" }}",
+            amount = amount.toDoubleOrNull() ?: 0.0,
             userFullName = user?.fullName?.takeIf { it.isNotBlank() } ?: "Student",
-            userEmail = user?.email?.takeIf { it.isNotBlank() } ?: "student@anurag.edu.in",
-            onDismiss = { showStripeSheet = false },
+            onDismiss = { showCard = false },
             onPaymentSuccess = { result ->
-                showStripeSheet = false
+                showCard = false
                 viewModel.submitTransaction(
                     amountStr = amount,
-                    purpose = if (purpose.isBlank()) "Stripe: ${result.cardBrand} ****${result.cardLast4}" else purpose,
+                    purpose = purpose.ifBlank { "Card: ${result.cardBrand} ••••${result.cardLast4}" },
                     paymentMethod = "Stripe",
                     stripePaymentId = result.paymentId
                 )
-                if (event.fixedContribution == 0.0) amount = ""
-                purpose = ""
+                reset()
             }
         )
     }
 }
 
-private val EMAIL_REGEX = Regex("^(\\d{2})eg105([a-z])(\\d{2})@anurag\\.edu\\.in$")
-private val CHART_PALETTE = listOf(
-    Color(0xFFFF9A2C),
-    Color(0xFF3B82F6),
-    Color(0xFF10B981),
-    Color(0xFFEF4444),
-    Color(0xFF8B5CF6),
-    Color(0xFFF59E0B),
-    Color(0xFF06B6D4),
-    Color(0xFFEC4899)
-)
+private val AnuragEmail = Regex("^(\\d{2})eg105([a-z])(\\d{2})@anurag\\.edu\\.in$")
+private val BatchLabels = mapOf("26" to "1st year", "25" to "2nd year", "24" to "3rd year", "23" to "4th year")
 
 @Composable
 private fun AnalyticsTab(credits: List<LedgerTx>) {
-    var selectedYear by remember { mutableStateOf("") } // "", "26", "25", "24", "23", "22"
-    var selectedSection by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("") }
 
-    val yearOptions = listOf("" to "All Years", "25" to "Batch 25", "24" to "Batch 24", "23" to "Batch 23", "22" to "Batch 22")
-    val sectionOptions = listOf("") + ('A'..'V').map { it.toString() }
-
-    val filteredStats = remember(credits, selectedYear, selectedSection) {
+    // total, contributors, breakdown (by section when a batch is picked, else by batch)
+    val stats = remember(credits, year, section) {
         var total = 0.0
         var count = 0
         val breakdown = linkedMapOf<String, Int>()
-
         credits.forEach { tx ->
-            val match = EMAIL_REGEX.matchEntire(tx.userEmail.trim().lowercase(Locale.ROOT))
-            if (match != null) {
-                val batch = match.groupValues[1]
-                val sec = match.groupValues[2].uppercase(Locale.ROOT)
-                val matchY = selectedYear.isBlank() || batch == selectedYear
-                val matchS = selectedSection.isBlank() || sec == selectedSection
-                if (matchY && matchS) {
+            val m = AnuragEmail.matchEntire(tx.userEmail.trim().lowercase(Locale.ROOT))
+            if (m != null) {
+                val batch = m.groupValues[1]
+                val sec = m.groupValues[2].uppercase(Locale.ROOT)
+                if ((year.isBlank() || batch == year) && (section.isBlank() || sec == section)) {
                     total += tx.amount
                     count++
                 }
-                if (selectedYear.isNotBlank()) {
-                    if (batch == selectedYear) {
-                        val key = "Section $sec"
-                        breakdown[key] = (breakdown[key] ?: 0) + 1
-                    }
-                } else {
-                    val key = when (batch) {
-                        "26" -> "1st Year (26)"
-                        "25" -> "2nd Year (25)"
-                        "24" -> "3rd Year (24)"
-                        "23" -> "4th Year (23)"
-                        "22" -> "Batch 22"
-                        else -> "Batch $batch"
-                    }
-                    breakdown[key] = (breakdown[key] ?: 0) + 1
+                val key = when {
+                    year.isBlank() -> BatchLabels[batch] ?: "Batch $batch"
+                    batch == year -> "Section $sec"
+                    else -> null
                 }
-            } else if (selectedYear.isBlank() && selectedSection.isBlank()) {
-                val key = "Other / Manual"
-                breakdown[key] = (breakdown[key] ?: 0) + 1
+                if (key != null) breakdown[key] = (breakdown[key] ?: 0) + 1
+            } else if (year.isBlank() && section.isBlank()) {
+                breakdown["Other"] = (breakdown["Other"] ?: 0) + 1
                 total += tx.amount
                 count++
             }
@@ -824,129 +363,53 @@ private fun AnalyticsTab(credits: List<LedgerTx>) {
         Triple(total, count, breakdown.toList().sortedByDescending { it.second })
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Filter by Batch / Year", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(yearOptions) { (code, label) ->
-                        FilterChip(
-                            selected = selectedYear == code,
-                            onClick = { selectedYear = code },
-                            label = { Text(label, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentOrange.copy(alpha = 0.2f),
-                                selectedLabelColor = AccentOrange
-                            )
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text("Filter by Section", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(sectionOptions) { sec ->
-                        FilterChip(
-                            selected = selectedSection == sec,
-                            onClick = { selectedSection = sec },
-                            label = { Text(if (sec.isBlank()) "All" else sec, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BlueInfo.copy(alpha = 0.2f),
-                                selectedLabelColor = BlueInfo
-                            )
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("MATCHED COLLECTED", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = formatRupees(filteredStats.first),
-                            color = GreenSuccess,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("CONTRIBUTORS", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${filteredStats.second}",
-                            color = TextMain,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+            AppCard {
+                Text("Batch", style = MaterialTheme.typography.labelLarge)
+                ChoiceChips(listOf("", "25", "24", "23", "22"), year, { year = it }) { if (it.isBlank()) "All" else "Batch $it" }
+                Spacer(Modifier.height(8.dp))
+                Text("Section", style = MaterialTheme.typography.labelLarge)
+                ChoiceChips(listOf("") + ('A'..'V').map(Char::toString), section, { section = it }) { it.ifBlank { "All" } }
+                Spacer(Modifier.height(12.dp))
+                Row {
+                    Metric("Collected", formatRupees(stats.first), Modifier.weight(1f), MaterialTheme.colorScheme.success)
+                    Metric("Contributors", "${stats.second}", align = Alignment.End)
                 }
             }
         }
-
         item {
-            val slices = filteredStats.third
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = if (selectedYear.isNotBlank()) "PAYMENTS BY SECTION" else "PAYMENTS BY BATCH",
-                    color = AccentOrange,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(14.dp))
-                if (slices.isEmpty()) {
-                    Text("No contributor data to chart yet.", color = TextMuted, fontSize = 13.sp)
+            AppCard {
+                Text(if (year.isNotBlank()) "By section" else "By batch", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(12.dp))
+                if (stats.third.isEmpty()) {
+                    Text("No contributor data yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    val totalCount = slices.sumOf { it.second }.coerceAtLeast(1)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Canvas(modifier = Modifier.size(130.dp)) {
-                            var startAngle = -90f
-                            slices.forEachIndexed { idx, (_, count) ->
-                                val sweep = (count.toFloat() / totalCount.toFloat()) * 360f
-                                drawArc(
-                                    color = CHART_PALETTE[idx % CHART_PALETTE.size],
-                                    startAngle = startAngle,
-                                    sweepAngle = sweep,
-                                    useCenter = false,
-                                    style = Stroke(width = 28f, cap = StrokeCap.Butt)
-                                )
-                                startAngle += sweep
-                            }
-                        }
-                        Spacer(Modifier.width(18.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                            slices.forEachIndexed { idx, (label, count) ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(CHART_PALETTE[idx % CHART_PALETTE.size])
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "$label ($count)",
-                                        color = TextMain,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    DonutChart(stats.third)
                 }
             }
         }
     }
 }
 
+@Composable
+private fun CreateRoomDialog(onDismiss: () -> Unit, onCreate: (String, String, String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var budget by remember { mutableStateOf("") }
+    var min by remember { mutableStateOf("") }
+    var fixed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New fund room") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppTextField(value = title, onValueChange = { title = it }, label = "Title", placeholder = "InnoQuest #5")
+                AppTextField(value = budget, onValueChange = { budget = it }, label = "Initial budget (₹)", keyboardOptions = NumberKeyboard)
+                AppTextField(value = min, onValueChange = { min = it }, label = "Min contribution (optional)", keyboardOptions = NumberKeyboard)
+                AppTextField(value = fixed, onValueChange = { fixed = it }, label = "Fixed contribution (optional)", keyboardOptions = NumberKeyboard)
+            }
+        },
+        confirmButton = { Button(onClick = { onCreate(title, budget, min, fixed) }) { Text("Create") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 data class KonktUiState(
     val posts: List<KonktPost> = emptyList(),
     val myPosts: List<KonktPost> = emptyList(),
-    val selectedSection: Int = 1, // 0 = Create & History, 1 = General Feed, 2 = Alumni Connect
+    val selectedSection: Int = 0, // 0 = General Feed, 1 = Create & History, 2 = Alumni Connect
     val selectedSubTabHistory: Int = 0, // 0 = Create Post, 1 = My History
     val selectedCategory: String = "All", // "All", "Project", "Event", "Doubt Session", "Alumni Connect"
     val searchQuery: String = "",
@@ -318,7 +318,7 @@ class KonktViewModel : ViewModel() {
                         it.copy(
                             isPublishing = false,
                             successMessage = "Post successfully published to KONKT Feed!",
-                            selectedSection = 1 // Switch to General Feed to view the post
+                            selectedSection = 0 // Switch to General Feed to view the post
                         )
                     }
                 }

@@ -6,6 +6,7 @@ plugins {
 
 subprojects {
     layout.buildDirectory.set(
-        file("${System.getProperty("java.io.tmpdir")}/ActiveStudentBuild/${project.name}")
+        // canonical: on macOS tmpdir is a /var -> /private/var symlink, which breaks Kotlin incremental builds
+        file("${File(System.getProperty("java.io.tmpdir")).canonicalPath}/ActiveStudentBuild/${project.name}")
     )
 }
