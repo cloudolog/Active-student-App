@@ -1,6 +1,16 @@
 package com.anurag.activestudent
 
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.ui.text.style.TextOverflow
+import com.anurag.activestudent.ui.account.AccountScreen
+import com.anurag.activestudent.ui.account.AccountUiState
+import com.anurag.activestudent.ui.account.AccountViewModel
+import com.anurag.activestudent.ui.account.ThemeMode
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -64,8 +74,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ActiveStudentTheme {
-                Surface(color = MaterialTheme.colorScheme.background) { ActiveStudentRoot() }
+            val accountVm: AccountViewModel = viewModel()
+            val accountState by accountVm.uiState.collectAsState()
+            val dark = when (accountState.themeMode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+            // Status/nav bar icons follow the app's theme, not only the phone's.
+            LaunchedEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(style, style)
+            }
+            ActiveStudentTheme(dark) {
+                Surface(color = MaterialTheme.colorScheme.background) { ActiveStudentRoot(accountVm, accountState) }
             }
         }
     }
@@ -77,9 +99,10 @@ private val KonktTab = Tab(0, "KONKT", Icons.Filled.Handshake, Icons.Outlined.Ha
 private val VotingTab = Tab(1, "Polls", Icons.Filled.HowToVote, Icons.Outlined.HowToVote)
 private val MoneyTab = Tab(2, "Tracurrency", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet)
 private val CanteenTab = Tab(3, "Canteen", Icons.Filled.Fastfood, Icons.Outlined.Fastfood)
+private val AccountTab = Tab(4, "Account", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle)
 
 @Composable
-private fun ActiveStudentRoot() {
+private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: AccountUiState) {
     val authVm: AuthViewModel = viewModel()
     val konktVm: KonktViewModel = viewModel()
     val votingVm: VotingViewModel = viewModel()
@@ -99,6 +122,7 @@ private fun ActiveStudentRoot() {
                 votingVm.clearListeners()
                 tracurrencyVm.clearListeners()
                 canteenVm.clearListeners()
+                accountVm.clearListeners()
             }
             if (showRegister) {
                 RegisterScreen(
@@ -128,21 +152,22 @@ private fun ActiveStudentRoot() {
             val votingAdmin = FirebaseRepo.isVotingAdmin(user.email, user.role) && !isSuper
             val moneyAdmin = FirebaseRepo.isTracurrencyAdmin(user.email, user.role) && !isSuper
 
-            // Department admins only see their own module (plus KONKT).
+            // Department admins only see their own module (plus KONKT and Account).
             val tabs = when {
-                canteenAdmin -> listOf(KonktTab, CanteenTab)
-                votingAdmin -> listOf(KonktTab, VotingTab)
-                moneyAdmin -> listOf(KonktTab, MoneyTab)
-                else -> listOf(KonktTab, VotingTab, MoneyTab, CanteenTab)
+                canteenAdmin -> listOf(KonktTab, CanteenTab, AccountTab)
+                votingAdmin -> listOf(KonktTab, VotingTab, AccountTab)
+                moneyAdmin -> listOf(KonktTab, MoneyTab, AccountTab)
+                else -> listOf(KonktTab, VotingTab, MoneyTab, CanteenTab, AccountTab)
             }
             // Admins land on their department tab.
-            var selected by remember(user.uid) { mutableIntStateOf(if (tabs.size == 2) tabs[1].id else 0) }
+            var selected by remember(user.uid) { mutableIntStateOf(if (tabs.size == 3) tabs[1].id else 0) }
 
             LaunchedEffect(user.uid, user.email) {
                 konktVm.bindUser(user)
                 votingVm.bindUser(user)
                 tracurrencyVm.bindUser(user)
                 canteenVm.bindUser(user)
+                accountVm.bindUser(user)
             }
 
             Scaffold(
@@ -155,7 +180,7 @@ private fun ActiveStudentRoot() {
                                 selected = isSelected,
                                 onClick = { selected = tab.id },
                                 icon = { Icon(if (isSelected) tab.selected else tab.unselected, contentDescription = null) },
-                                label = { Text(tab.label, maxLines = 1) }
+                                label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -163,10 +188,11 @@ private fun ActiveStudentRoot() {
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when {
-                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, onLogout = authVm::signOut)
+                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync)
                         selected == 1 -> VotingScreen(votingVm.uiState.collectAsState().value, votingVm)
                         selected == 2 -> TracurrencyScreen(tracurrencyVm.uiState.collectAsState().value, tracurrencyVm)
-                        else -> CanteenScreen(canteenVm.uiState.collectAsState().value, canteenVm)
+                        selected == 3 -> CanteenScreen(canteenVm.uiState.collectAsState().value, canteenVm)
+                        else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut)
                     }
                 }
             }

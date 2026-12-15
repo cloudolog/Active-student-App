@@ -51,8 +51,7 @@ val ColorScheme.success: Color
     get() = if (surface.luminance() < 0.5f) Color(0xFF81C995) else Color(0xFF1E7E34)
 
 @Composable
-fun ActiveStudentTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun ActiveStudentTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)

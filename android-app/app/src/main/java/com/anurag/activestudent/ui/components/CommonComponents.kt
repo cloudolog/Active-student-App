@@ -42,6 +42,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.VisualTransformation
@@ -180,17 +183,43 @@ fun AppTextField(
     )
 }
 
-/** Single-select horizontal chip row. */
+/** Primary tabs with muted unselected labels. */
+@Composable
+fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    PrimaryTabRow(selectedTabIndex = selected) {
+        labels.forEachIndexed { i, label ->
+            Tab(
+                selected = selected == i,
+                onClick = { onSelect(i) },
+                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Single-select horizontal chip row.
+ * [bleed] lets the row scroll under the parent's horizontal padding (use ListPadding's 16.dp in lists).
+ */
 @Composable
 fun ChoiceChips(
     options: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    bleed: Dp = 0.dp,
     label: (String) -> String = { it }
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val extra = bleed.roundToPx() * 2
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            }
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = bleed),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { option ->
@@ -266,11 +295,13 @@ fun EmptyState(
     action: (@Composable () -> Unit)? = null
 ) {
     Column(
-        modifier.fillMaxWidth().padding(32.dp),
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(16.dp))
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(20.dp).size(32.dp))
+        }
+        Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (body != null) {
             Spacer(Modifier.height(4.dp))

@@ -66,6 +66,7 @@ import com.anurag.activestudent.data.formatDateTime
 import com.anurag.activestudent.data.formatRupees
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
 import com.anurag.activestudent.ui.components.ChoiceChips
@@ -149,10 +150,7 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
             }
         }
     ) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Menu") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Orders (${state.myOrders.size})") })
-        }
+        AppTabs(listOf("Menu", "Orders (${state.myOrders.size})"), tab) { tab = it }
         if (tab == 0) {
             val menu = state.menuItems.filter {
                 (filter == "All" || it.category.equals(filter, ignoreCase = true)) &&
@@ -171,7 +169,7 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
                         trailingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                     )
                 }
-                item { ChoiceChips(MenuCategories, filter, { filter = it }) }
+                item { ChoiceChips(MenuCategories, filter, { filter = it }, bleed = 16.dp) }
                 when {
                     state.isLoading -> item { LoadingBox("Loading today's menu…") }
                     menu.isEmpty() -> item { EmptyState(Icons.Default.Fastfood, "Nothing matches") }
@@ -392,11 +390,7 @@ private fun AdminView(state: CanteenUiState, viewModel: CanteenViewModel) {
             }
         }
     ) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("Orders", "Menu (${state.menuItems.size})", "Sales").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
-            }
-        }
+        AppTabs(listOf("Orders", "Menu (${state.menuItems.size})", "Sales"), tab) { tab = it }
         when (tab) {
             0 -> OrdersTab(state, viewModel)
             1 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {

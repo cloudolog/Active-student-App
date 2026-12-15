@@ -50,6 +50,7 @@ import com.anurag.activestudent.data.UserVote
 import com.anurag.activestudent.data.formatShortDate
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
 import com.anurag.activestudent.ui.components.ConfirmDialog
@@ -97,11 +98,7 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
         when {
             room == null -> {
                 if (!state.isAdmin) {
-                    PrimaryTabRow(selectedTabIndex = state.selectedTab) {
-                        listOf("Active", "Results").forEachIndexed { i, label ->
-                            Tab(selected = state.selectedTab == i, onClick = { viewModel.setTab(i) }, text = { Text(label) })
-                        }
-                    }
+                    AppTabs(listOf("Active", "Results"), state.selectedTab, viewModel::setTab)
                 }
                 val rooms = when {
                     state.isAdmin -> state.allRooms

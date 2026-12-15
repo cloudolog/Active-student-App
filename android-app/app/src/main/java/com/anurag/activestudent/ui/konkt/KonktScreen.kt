@@ -2,6 +2,7 @@ package com.anurag.activestudent.ui.konkt
 
 import android.content.Context
 import android.content.Intent
+import android.provider.CalendarContract
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -67,6 +67,7 @@ import com.anurag.activestudent.data.formatDateTime
 import com.anurag.activestudent.data.formatShortDate
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
 import com.anurag.activestudent.ui.components.ChoiceChips
@@ -89,6 +90,15 @@ private fun Context.email(to: String, subject: String) {
     runCatching { startActivity(Intent.createChooser(intent, "Send email")) }
 }
 
+/** Opens the calendar app's "new event" screen pre-filled; the student taps Save. No calendar permission needed. */
+private fun Context.addToCalendar(post: KonktPost) {
+    // ponytail: posts have no date/time yet, so the calendar app picks its default slot.
+    val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.Events.TITLE, post.roleTitle)
+        .putExtra(CalendarContract.Events.DESCRIPTION, "${post.description}\n\nKONKT · posted by ${post.authorName}")
+    runCatching { startActivity(intent) }
+}
+
 @Composable
 private fun categoryColor(category: String): Color = with(MaterialTheme.colorScheme) {
     when (category.lowercase()) {
@@ -105,10 +115,9 @@ fun KonktScreen(
     user: UserProfile,
     state: KonktUiState,
     viewModel: KonktViewModel,
-    onLogout: () -> Unit
+    calendarSync: Boolean
 ) {
     val context = LocalContext.current
-    var confirmLogout by remember { mutableStateOf(false) }
     val roleLabel = when {
         FirebaseRepo.isSuperAdmin(user.email) -> "Super admin"
         user.role.isNotBlank() && user.role != "student" -> user.role.replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -120,18 +129,9 @@ fun KonktScreen(
         subtitle = "${user.fullName} · $roleLabel",
         error = state.errorMessage,
         success = state.successMessage,
-        onClearMessages = viewModel::clearMessages,
-        actions = {
-            IconButton(onClick = { confirmLogout = true }) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out")
-            }
-        }
+        onClearMessages = viewModel::clearMessages
     ) {
-        PrimaryTabRow(selectedTabIndex = state.selectedSection) {
-            listOf("Feed", "Post", "Alumni").forEachIndexed { i, label ->
-                Tab(selected = state.selectedSection == i, onClick = { viewModel.setSection(i) }, text = { Text(label) })
-            }
-        }
+        AppTabs(listOf("Feed", "Post", "Alumni"), state.selectedSection, viewModel::setSection)
         when (state.selectedSection) {
             0 -> FeedSection(state, viewModel, user)
             1 -> PostSection(state, viewModel, user)
@@ -144,7 +144,10 @@ fun KonktScreen(
             post = post,
             currentUser = user,
             onDismiss = { viewModel.selectPostForDetail(null) },
-            onApply = { note -> viewModel.applyToPost(post.id, note) },
+            onApply = { note ->
+                viewModel.applyToPost(post.id, note)
+                if (calendarSync && post.category.equals("Event", ignoreCase = true)) context.addToCalendar(post)
+            },
             onEmail = { context.email(post.contactInfo.ifBlank { post.authorEmail }, "Regarding KONKT: ${post.roleTitle}") }
         )
     }
@@ -154,15 +157,6 @@ fun KonktScreen(
             isSubmitting = state.isSubmittingRequest,
             onDismiss = { viewModel.selectAlumniForRequest(null) },
             onSubmit = { service, topic, message -> viewModel.submitAlumniRequest(alumni, service, topic, message) }
-        )
-    }
-    if (confirmLogout) {
-        ConfirmDialog(
-            title = "Sign out?",
-            text = "You'll need to sign in again to use campus services.",
-            confirmLabel = "Sign out",
-            onConfirm = onLogout,
-            onDismiss = { confirmLogout = false }
         )
     }
 }
@@ -190,7 +184,7 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
                 }
             )
         }
-        item { ChoiceChips(FeedCategories, state.selectedCategory, viewModel::setCategory) }
+        item { ChoiceChips(FeedCategories, state.selectedCategory, viewModel::setCategory, bleed = 16.dp) }
 
         when {
             state.isLoading -> item { LoadingBox("Loading openings…") }
@@ -425,7 +419,7 @@ private fun AlumniSection(state: KonktUiState, viewModel: KonktViewModel) {
         if (subTab == 0) {
             val alumni = state.alumniList.filter { state.selectedAlumniDomain == "All" || it.domain.equals(state.selectedAlumniDomain, ignoreCase = true) }
             LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                item { ChoiceChips(AlumniDomains, state.selectedAlumniDomain, viewModel::setAlumniDomain) }
+                item { ChoiceChips(AlumniDomains, state.selectedAlumniDomain, viewModel::setAlumniDomain, bleed = 16.dp) }
                 items(alumni, key = { it.id }) { AlumniCard(it) { viewModel.selectAlumniForRequest(it) } }
             }
         } else if (state.myAlumniRequests.isEmpty()) {

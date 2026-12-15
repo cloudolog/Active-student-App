@@ -51,6 +51,7 @@ import com.anurag.activestudent.data.formatRupees
 import com.anurag.activestudent.data.formatShortDate
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.ChoiceChips
 import com.anurag.activestudent.ui.components.ConfirmDialog
@@ -94,7 +95,7 @@ fun TracurrencyScreen(state: TracurrencyUiState, viewModel: TracurrencyViewModel
         when {
             event != null -> EventDetail(event, state, viewModel)
             state.isLoading -> LoadingBox("Loading rooms…")
-            state.events.isEmpty() -> EmptyState(Icons.Default.AccountBalanceWallet, "No fund rooms yet")
+            state.events.isEmpty() -> EmptyState(Icons.Default.AccountBalanceWallet, "No fund rooms yet", "Event fund rooms you join show up here.")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
                 items(state.events, key = { it.id }) { ev ->
                     EventCard(ev, state.isAdmin, onOpen = { viewModel.openEvent(ev) }, onDelete = { viewModel.deleteRoom(ev.id) })
@@ -155,11 +156,7 @@ private fun EventDetail(event: TracurrencyEvent, state: TracurrencyUiState, view
                 Metric("Spent", "−${formatRupees(state.totalSpent)}", Modifier.weight(1f), MaterialTheme.colorScheme.error)
             }
         }
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("Ledger", if (state.isAdmin) "Expense" else "Contribute", "Analytics").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
-            }
-        }
+        AppTabs(listOf("Ledger", if (state.isAdmin) "Expense" else "Contribute", "Analytics"), tab) { tab = it }
         when (tab) {
             0 -> LedgerTab(state.credits, state.debits, state.isAdmin, viewModel::deleteTx)
             1 -> TransactTab(event, state.isAdmin, state.isActionBusy, viewModel)
@@ -175,7 +172,7 @@ private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, isAdmin: 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item {
             val labels = listOf("Contributions (${credits.size})", "Expenses (${debits.size})")
-            ChoiceChips(labels, labels[if (showCredits) 0 else 1], { showCredits = it == labels[0] })
+            ChoiceChips(labels, labels[if (showCredits) 0 else 1], { showCredits = it == labels[0] }, bleed = 16.dp)
         }
         if (list.isEmpty()) {
             item { EmptyState(Icons.Default.ReceiptLong, if (showCredits) "No contributions yet" else "No expenses yet") }

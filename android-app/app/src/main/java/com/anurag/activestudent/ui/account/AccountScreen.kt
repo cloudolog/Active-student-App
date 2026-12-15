@@ -1,0 +1,272 @@
+package com.anurag.activestudent.ui.account
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.anurag.activestudent.data.FirebaseRepo
+import com.anurag.activestudent.data.UserProfile
+import com.anurag.activestudent.ui.components.AppCard
+import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AvatarOrImage
+import com.anurag.activestudent.ui.components.ConfirmDialog
+import com.anurag.activestudent.ui.components.ListPadding
+import com.anurag.activestudent.ui.components.ListSpacing
+import com.anurag.activestudent.ui.components.StatusPill
+import com.anurag.activestudent.ui.theme.success
+
+@Composable
+fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountViewModel, onSignOut: () -> Unit) {
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var confirmSignOut by remember { mutableStateOf(false) }
+
+    AppScaffold(title = "Account", error = state.errorMessage, onClearMessages = viewModel::clearMessages) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
+            item { ProfileCard(user, state.privacy.isPublic) }
+            item { Segmented(listOf("General", "Account"), section, { section = it }, Modifier.fillMaxWidth()) }
+            if (section == 0) {
+                general(state, viewModel)
+            } else {
+                account(state, viewModel)
+                item {
+                    OutlinedButton(
+                        onClick = { confirmSignOut = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign out")
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmSignOut) {
+        ConfirmDialog(
+            title = "Sign out?",
+            text = "You'll need to sign in again to use campus services.",
+            confirmLabel = "Sign out",
+            onConfirm = onSignOut,
+            onDismiss = { confirmSignOut = false },
+            destructive = true
+        )
+    }
+}
+
+@Composable
+private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
+    val role = when {
+        FirebaseRepo.isSuperAdmin(user.email) -> "SUPER ADMIN"
+        else -> user.role.ifBlank { "student" }.replace('_', ' ').uppercase()
+    }
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AvatarOrImage(url = "", name = user.fullName, modifier = Modifier.size(56.dp), isCircle = true)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(user.fullName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    StatusPill(role)
+                    val color = if (isPublic) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.onSurfaceVariant
+                    Icon(if (isPublic) Icons.Default.Public else Icons.Default.Lock, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+                    Text(if (isPublic) "Public" else "Private", style = MaterialTheme.typography.labelMedium, color = color)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.general(state: AccountUiState, viewModel: AccountViewModel) {
+    item { SectionHeader("Appearance") }
+    item {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            ListItem(
+                headlineContent = { Text("Theme") },
+                leadingContent = { Icon(Icons.Default.DarkMode, contentDescription = null) },
+                colors = Transparent
+            )
+            Segmented(
+                ThemeMode.entries.map { it.name },
+                state.themeMode.ordinal,
+                { viewModel.setThemeMode(ThemeMode.entries[it]) },
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            )
+        }
+    }
+    item { SectionHeader("Integrations") }
+    item {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            SwitchRow(
+                Icons.Default.EventAvailable, "Calendar sync", "Add KONKT events you apply for to your calendar",
+                state.calendarSync, viewModel::setCalendarSync
+            )
+        }
+    }
+}
+
+private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewModel) {
+    val p = state.privacy
+    item { SectionHeader("Privacy & visibility") }
+    item {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            SwitchRow(
+                if (p.isPublic) Icons.Default.Public else Icons.Default.Lock, "Public profile",
+                if (p.isPublic) "Anyone can find and follow you" else "Only followers see your profile",
+                p.isPublic
+            ) { viewModel.setPrivacy(p.copy(isPublic = it)) }
+            HorizontalDivider()
+            SwitchRow(Icons.Default.Badge, "Show full name", null, p.showFullName) { viewModel.setPrivacy(p.copy(showFullName = it)) }
+            HorizontalDivider()
+            SwitchRow(Icons.Default.Person, "Show gender", null, p.showGender) { viewModel.setPrivacy(p.copy(showGender = it)) }
+            HorizontalDivider()
+            SwitchRow(Icons.Default.Tag, "Show roll number", null, p.showRollNo) { viewModel.setPrivacy(p.copy(showRollNo = it)) }
+        }
+    }
+    item {
+        ContactSection(Icons.Outlined.Group, "Followers", state.followers, "No followers yet", "Remove", MaterialTheme.colorScheme.error, viewModel::removeFollower)
+    }
+    item {
+        ContactSection(Icons.Outlined.PersonAdd, "Following", state.following, "You're not following anyone", "Unfollow", MaterialTheme.colorScheme.primary, viewModel::unfollow)
+    }
+}
+
+@Composable
+private fun ContactSection(
+    icon: ImageVector,
+    title: String,
+    contacts: List<FollowContact>,
+    emptyText: String,
+    actionLabel: String,
+    actionColor: Color,
+    onAction: (String) -> Unit
+) {
+    var expanded by rememberSaveable(title) { mutableStateOf(true) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text("$title (${contacts.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse" else "Expand")
+        }
+        if (expanded) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                if (contacts.isEmpty()) {
+                    ListItem(
+                        headlineContent = { Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        colors = Transparent
+                    )
+                }
+                contacts.forEachIndexed { i, c ->
+                    if (i > 0) HorizontalDivider()
+                    ListItem(
+                        headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(listOf(c.roll, c.year).filter(String::isNotBlank).joinToString(" · ")) },
+                        leadingContent = { AvatarOrImage(url = "", name = c.name, modifier = Modifier.size(40.dp), isCircle = true) },
+                        trailingContent = {
+                            TextButton(onClick = { onAction(c.uid) }, colors = ButtonDefaults.textButtonColors(contentColor = actionColor)) {
+                                Text(actionLabel)
+                            }
+                        },
+                        colors = Transparent
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        colors = Transparent,
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+    )
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier) {
+        labels.forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = selected == i,
+                onClick = { onSelect(i) },
+                shape = SegmentedButtonDefaults.itemShape(i, labels.size)
+            ) { Text(label, maxLines = 1) }
+        }
+    }
+}
+
+private val Transparent
+    @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
