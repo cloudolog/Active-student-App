@@ -66,6 +66,23 @@ import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.data.formatDateTime
 import com.anurag.activestudent.data.formatShortDate
 import com.anurag.activestudent.ui.components.AppCard
+import com.anurag.activestudent.ui.components.CardTitleRow
+import com.anurag.activestudent.ui.components.DoneButton
+import com.anurag.activestudent.ui.components.DotLegend
+import com.anurag.activestudent.ui.components.DotStatus
+import com.anurag.activestudent.ui.components.InfoBanner
+import com.anurag.activestudent.ui.components.SearchField
+import com.anurag.activestudent.ui.components.StatusDot
+import com.anurag.activestudent.ui.components.Tag
+import com.anurag.activestudent.ui.theme.muted
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Diversity3
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import com.anurag.activestudent.ui.components.AppScaffold
 import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
@@ -118,20 +135,15 @@ fun KonktScreen(
     calendarSync: Boolean
 ) {
     val context = LocalContext.current
-    val roleLabel = when {
-        FirebaseRepo.isSuperAdmin(user.email) -> "Super admin"
-        user.role.isNotBlank() && user.role != "student" -> user.role.replace('_', ' ').replaceFirstChar { it.uppercase() }
-        else -> user.rollNo.ifBlank { "Student" }
-    }
 
     AppScaffold(
         title = "KONKT",
-        subtitle = "${user.fullName} · $roleLabel",
+        subtitle = "Hire Peers • Solve Doubts • Alumni",
         error = state.errorMessage,
         success = state.successMessage,
         onClearMessages = viewModel::clearMessages
     ) {
-        AppTabs(listOf("Feed", "Post", "Alumni"), state.selectedSection, viewModel::setSection)
+        AppTabs(listOf("General Feed", "Create & History", "Alumni Connect"), state.selectedSection, viewModel::setSection)
         when (state.selectedSection) {
             0 -> FeedSection(state, viewModel, user)
             1 -> PostSection(state, viewModel, user)
@@ -174,17 +186,15 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item {
-            AppTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::setSearchQuery,
-                label = "Search roles, skills, people",
-                trailingIcon = {
-                    if (state.searchQuery.isEmpty()) Icon(Icons.Default.Search, contentDescription = null)
-                    else IconButton(onClick = { viewModel.setSearchQuery("") }) { Icon(Icons.Default.Close, contentDescription = "Clear") }
-                }
+            InfoBanner(
+                Icons.Default.Diversity3,
+                "Need a teammate, tutor, or event crew?",
+                "Browse openings posted by Anurag University students or publish your own role requirements in seconds."
             )
         }
+        item { SearchField(state.searchQuery, viewModel::setSearchQuery, "e.g. Flutter, Anchor, Calculus tutor…") }
         item { ChoiceChips(FeedCategories, state.selectedCategory, viewModel::setCategory, bleed = 16.dp) }
+        item { DotLegend(urgent = "Urgent", open = "Open", done = "Applied") }
 
         when {
             state.isLoading -> item { LoadingBox("Loading openings…") }
@@ -196,7 +206,7 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
             else -> items(posts, key = { it.id }) { post ->
                 PostCard(
                     post = post,
-                    isAuthor = post.authorId == user.uid,
+                    uid = user.uid,
                     onOpen = { viewModel.selectPostForDetail(post) },
                     onManage = { viewModel.setSection(1); viewModel.setSubTabHistory(1) }
                 )
@@ -205,44 +215,50 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
     }
 }
 
+private fun KonktPost.dot(uid: String) = when {
+    applicants.any { it.applicantId == uid } -> DotStatus.Done
+    status != "open" -> DotStatus.Closed
+    urgency == "Urgent" -> DotStatus.Urgent
+    else -> DotStatus.Open
+}
+
+/** "Posted by Name • Year" / "Bounty: …" meta line with the value highlighted. */
 @Composable
-private fun PostCard(post: KonktPost, isAuthor: Boolean, onOpen: () -> Unit, onManage: () -> Unit) {
-    val isOpen = post.status == "open"
+private fun MetaLine(label: String, value: String) {
+    Text(
+        buildAnnotatedString {
+            append("$label ")
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)) { append(value) }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onManage: () -> Unit) {
+    val dot = post.dot(uid)
     AppCard(onClick = onOpen) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(post.category, categoryColor(post.category))
-            if (post.urgency.isNotBlank() && post.urgency != "Flexible") StatusPill(post.urgency, MaterialTheme.colorScheme.error)
-            Spacer(Modifier.weight(1f))
-            StatusPill(if (isOpen) "Open" else "Filled", if (isOpen) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.outline)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(post.roleTitle, style = MaterialTheme.typography.titleMedium)
-        Text(
-            "${post.authorName} · ${post.authorYear} · ${formatDateTime(post.createdAtMillis)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(post.description, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (post.requiredSkills.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                post.requiredSkills.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Perks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(post.compensation.ifBlank { "Collaboration" }, style = MaterialTheme.typography.titleSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CardTitleRow(post.roleTitle, dot)
+            val tags = post.requiredSkills.ifEmpty { listOf(post.category) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                tags.forEach { Tag(it) }
             }
-            when {
-                isAuthor -> OutlinedButton(onClick = onManage) { Text("Manage (${post.applicantCount})") }
-                isOpen -> FilledTonalButton(onClick = onOpen) { Text("Apply") }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MetaLine("Posted by", listOf(post.authorName, post.authorYear).filter(String::isNotBlank).joinToString(" • "))
+                    MetaLine("Bounty:", post.compensation.ifBlank { "Collaboration" })
+                }
+                Spacer(Modifier.width(12.dp))
+                when {
+                    post.authorId == uid -> OutlinedButton(onClick = onManage) { Text("Manage (${post.applicantCount})") }
+                    dot == DotStatus.Done -> DoneButton("Applied ✓", onClick = onOpen)
+                    dot != DotStatus.Closed -> Button(onClick = onOpen) { Text(if (post.category == "Doubt Session") "Connect →" else "Apply →") }
+                }
             }
         }
     }
@@ -266,7 +282,7 @@ private fun PostSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
         if (state.selectedSubTabHistory == 0) {
             CreatePostForm(state.isPublishing, user, viewModel::createPost)
         } else if (state.myPosts.isEmpty()) {
-            EmptyState(Icons.Default.History, "No posts yet", "Roles you publish show up here with their applicants.")
+            EmptyState(Icons.Default.History, "No posts yet", "Roles you publish show up here with their applicants.", Modifier.padding(horizontal = 16.dp))
         } else {
             LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
                 items(state.myPosts, key = { it.id }) { post ->
@@ -333,7 +349,7 @@ private fun CreatePostForm(
             enabled = !isPublishing && title.isNotBlank() && description.isNotBlank(),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            if (isPublishing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Publish")
+            if (isPublishing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Publish to General Feed")
         }
     }
 }
@@ -351,17 +367,18 @@ private fun MyPostCard(post: KonktPost, onToggle: () -> Unit, onDelete: () -> Un
     val isOpen = post.status == "open"
 
     AppCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(post.category, categoryColor(post.category))
-            StatusPill(if (isOpen) "Open" else "Closed", if (isOpen) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.outline)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.weight(1f)) {
+                CardTitleRow(post.roleTitle, if (!isOpen) DotStatus.Closed else if (post.urgency == "Urgent") DotStatus.Urgent else DotStatus.Open)
+            }
+            IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Text(post.roleTitle, style = MaterialTheme.typography.titleMedium)
         Text(
-            "${formatShortDate(post.createdAtMillis)} · ${post.compensation}",
+            "${post.category} • ${formatShortDate(post.createdAtMillis)} • Bounty: ${post.compensation.ifBlank { "Collaboration" }}",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.muted
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,12 +435,20 @@ private fun AlumniSection(state: KonktUiState, viewModel: KonktViewModel) {
         }
         if (subTab == 0) {
             val alumni = state.alumniList.filter { state.selectedAlumniDomain == "All" || it.domain.equals(state.selectedAlumniDomain, ignoreCase = true) }
+            val requested = state.myAlumniRequests.mapTo(HashSet()) { it.alumniId }
             LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
+                item {
+                    InfoBanner(
+                        Icons.Default.School,
+                        "Anurag University Alumni Network",
+                        "Connect with verified graduates for mock interviews, referrals, and project guidance."
+                    )
+                }
                 item { ChoiceChips(AlumniDomains, state.selectedAlumniDomain, viewModel::setAlumniDomain, bleed = 16.dp) }
-                items(alumni, key = { it.id }) { AlumniCard(it) { viewModel.selectAlumniForRequest(it) } }
+                items(alumni, key = { it.id }) { AlumniCard(it, it.id in requested) { viewModel.selectAlumniForRequest(it) } }
             }
         } else if (state.myAlumniRequests.isEmpty()) {
-            EmptyState(Icons.Default.School, "No requests yet", "Ask an alumnus for a doubt session or career review.")
+            EmptyState(Icons.Default.School, "No requests yet", "Ask an alumnus for a doubt session or career review.", Modifier.padding(horizontal = 16.dp))
         } else {
             LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
                 items(state.myAlumniRequests, key = { it.id }) { RequestCard(it) }
@@ -433,43 +458,40 @@ private fun AlumniSection(state: KonktUiState, viewModel: KonktViewModel) {
 }
 
 @Composable
-private fun AlumniCard(alumni: AlumniProfile, onRequest: () -> Unit) {
+private fun AlumniCard(alumni: AlumniProfile, requested: Boolean, onRequest: () -> Unit) {
     val context = LocalContext.current
     AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarOrImage(url = "", name = alumni.name, isCircle = true, modifier = Modifier.size(44.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(alumni.name, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.Verified, contentDescription = "Verified alumnus", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarOrImage(url = "", name = alumni.name, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(alumni.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.Verified, contentDescription = "Verified alumnus", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        "${alumni.role} at ${alumni.company} • ${alumni.batch}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.muted
+                    )
                 }
-                Text(alumni.batch, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                StatusDot(if (requested) DotStatus.Done else DotStatus.Open)
             }
-            StatusPill(alumni.domain)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Business, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text("${alumni.role} at ${alumni.company}", style = MaterialTheme.typography.titleSmall)
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(alumni.bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (alumni.skills.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(alumni.skills.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (alumni.linkedinUrl.isNotBlank()) {
-                TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, alumni.linkedinUrl.toUri())) } }) {
-                    Text("LinkedIn")
+            if (alumni.bio.isNotBlank()) {
+                Text(alumni.bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (alumni.linkedinUrl.isNotBlank()) {
+                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, alumni.linkedinUrl.toUri())) } }) {
+                        Text("LinkedIn")
+                    }
                 }
+                Spacer(Modifier.weight(1f))
+                if (requested) DoneButton("Requested ✓", onClick = onRequest) else Button(onClick = onRequest) { Text("Connect") }
             }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onRequest) { Text("Request session") }
         }
     }
 }
@@ -478,13 +500,16 @@ private fun AlumniCard(alumni: AlumniProfile, onRequest: () -> Unit) {
 private fun RequestCard(req: AlumniConnectRequest) {
     val accepted = req.status == "accepted"
     AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(req.alumniName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            StatusPill(if (accepted) "Accepted" else "Pending", if (accepted) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.tertiary)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CardTitleRow(req.alumniName, if (accepted) DotStatus.Done else DotStatus.Open)
+            Text("${req.serviceType} • ${req.topic}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (req.message.isNotBlank()) Text("“${req.message}”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${if (accepted) "Accepted" else "Pending"} • Sent ${formatShortDate(req.createdAtMillis)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.muted
+            )
         }
-        Text("${req.serviceType} · ${req.topic}", style = MaterialTheme.typography.bodyMedium)
-        if (req.message.isNotBlank()) Text("“${req.message}”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Sent ${formatShortDate(req.createdAtMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

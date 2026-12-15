@@ -5,6 +5,18 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.ui.text.style.TextOverflow
 import com.anurag.activestudent.ui.account.AccountScreen
@@ -95,10 +107,10 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val id: Int, val label: String, val selected: ImageVector, val unselected: ImageVector)
 
-private val KonktTab = Tab(0, "KONKT", Icons.Filled.Handshake, Icons.Outlined.Handshake)
-private val VotingTab = Tab(1, "Polls", Icons.Filled.HowToVote, Icons.Outlined.HowToVote)
-private val MoneyTab = Tab(2, "Tracurrency", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet)
-private val CanteenTab = Tab(3, "Canteen", Icons.Filled.Fastfood, Icons.Outlined.Fastfood)
+private val KonktTab = Tab(0, "KONKT", Icons.Filled.Group, Icons.Outlined.Group)
+private val VotingTab = Tab(1, "Poll & Quiz", Icons.Filled.Verified, Icons.Outlined.Verified)
+private val MoneyTab = Tab(2, "Tracurrency", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong)
+private val CanteenTab = Tab(3, "Canteen", Icons.Filled.Restaurant, Icons.Outlined.Restaurant)
 private val AccountTab = Tab(4, "Account", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle)
 
 @Composable
@@ -173,15 +185,35 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
             Scaffold(
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            val isSelected = tab.id == selected
-                            NavigationBarItem(
-                                selected = isSelected,
-                                onClick = { selected = tab.id },
-                                icon = { Icon(if (isSelected) tab.selected else tab.unselected, contentDescription = null) },
-                                label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
+                    val cs = MaterialTheme.colorScheme
+                    Column {
+                        HorizontalDivider(color = cs.outlineVariant)
+                        NavigationBar(containerColor = cs.surfaceContainerLow, tonalElevation = 0.dp) {
+                            tabs.forEach { tab ->
+                                val isSelected = tab.id == selected
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selected = tab.id },
+                                    icon = { Icon(if (isSelected) tab.selected else tab.unselected, contentDescription = null) },
+                                    label = {
+                                        Text(
+                                            tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            letterSpacing = 0.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = cs.onPrimaryContainer,
+                                        selectedTextColor = cs.onPrimaryContainer,
+                                        indicatorColor = cs.primaryContainer,
+                                        unselectedIconColor = cs.onSurface,
+                                        unselectedTextColor = cs.onSurfaceVariant
+                                    )
+                                )
+                            }
                         }
                     }
                 }

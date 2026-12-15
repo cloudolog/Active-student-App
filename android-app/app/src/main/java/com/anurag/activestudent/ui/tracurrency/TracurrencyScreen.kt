@@ -65,6 +65,14 @@ import com.anurag.activestudent.ui.components.QrCodeImage
 import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.components.StripePaymentSheet
 import com.anurag.activestudent.ui.theme.success
+import com.anurag.activestudent.ui.theme.muted
+import com.anurag.activestudent.ui.components.CardTitleRow
+import com.anurag.activestudent.ui.components.DotStatus
+import com.anurag.activestudent.ui.components.InfoBanner
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
 
 private const val UPI_URI = "upi://pay?pa=tej.2334-6@waaxis&pn=Tracurrency&cu=INR"
@@ -76,8 +84,12 @@ fun TracurrencyScreen(state: TracurrencyUiState, viewModel: TracurrencyViewModel
     val event = state.selectedEvent
 
     AppScaffold(
-        title = event?.fundTitle ?: "Tracurrency",
-        subtitle = if (state.isAdmin) "Admin" else "Transparent event funds",
+        title = event?.fundTitle ?: "Transparent Campus Tracurrency",
+        subtitle = when {
+            event != null -> "Created: ${formatShortDate(event.createdAtMillis)}"
+            state.isAdmin -> "Admin • Verified event budgets & ledgers"
+            else -> "Verified event budgets & student ledgers"
+        },
         onBack = event?.let { { viewModel.exitEvent() } },
         error = state.errorMessage,
         success = state.successMessage,
@@ -94,11 +106,22 @@ fun TracurrencyScreen(state: TracurrencyUiState, viewModel: TracurrencyViewModel
     ) {
         when {
             event != null -> EventDetail(event, state, viewModel)
-            state.isLoading -> LoadingBox("Loading rooms…")
-            state.events.isEmpty() -> EmptyState(Icons.Default.AccountBalanceWallet, "No fund rooms yet", "Event fund rooms you join show up here.")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                items(state.events, key = { it.id }) { ev ->
-                    EventCard(ev, state.isAdmin, onOpen = { viewModel.openEvent(ev) }, onDelete = { viewModel.deleteRoom(ev.id) })
+                item {
+                    InfoBanner(
+                        Icons.AutoMirrored.Filled.ReceiptLong,
+                        "Transparent Event Budgets & Ledgers",
+                        "Real-time fund tracking, UPI credits, and verified event debits."
+                    )
+                }
+                when {
+                    state.isLoading -> item { LoadingBox("Loading rooms…") }
+                    state.events.isEmpty() -> item {
+                        EmptyState(Icons.Default.AccountBalanceWallet, "No fund rooms yet", "Event fund rooms you join show up here.")
+                    }
+                    else -> items(state.events, key = { it.id }) { ev ->
+                        EventCard(ev, state.isAdmin, onOpen = { viewModel.openEvent(ev) }, onDelete = { viewModel.deleteRoom(ev.id) })
+                    }
                 }
             }
         }
@@ -114,20 +137,27 @@ fun TracurrencyScreen(state: TracurrencyUiState, viewModel: TracurrencyViewModel
 private fun EventCard(event: TracurrencyEvent, isAdmin: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     AppCard(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(event.fundTitle, style = MaterialTheme.typography.titleMedium)
-                Text("Created ${formatShortDate(event.createdAtMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CardTitleRow(event.fundTitle, DotStatus.Open)
+                    Text("Created: ${formatShortDate(event.createdAtMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.muted)
+                }
+                if (isAdmin) {
+                    IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete room", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            if (isAdmin) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "Delete room") }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Metric("Budget", formatRupees(event.fundsGiven))
-            when {
-                event.fixedContribution > 0 -> Metric("Fixed contribution", formatRupees(event.fixedContribution))
-                event.minContribution > 0 -> Metric("Min contribution", formatRupees(event.minContribution))
+            Row {
+                Metric("Allocated budget", formatRupees(event.fundsGiven), Modifier.weight(1f))
+                when {
+                    event.fixedContribution > 0 -> Metric("Fixed contrib", formatRupees(event.fixedContribution), Modifier.weight(1f))
+                    event.minContribution > 0 -> Metric("Min deposit", formatRupees(event.minContribution), Modifier.weight(1f))
+                    else -> Metric("Contribution", "Any amount", Modifier.weight(1f))
+                }
             }
+            Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().height(44.dp)) { Text("View ledger") }
         }
     }
     if (confirmDelete) {
@@ -148,12 +178,14 @@ private fun EventDetail(event: TracurrencyEvent, state: TracurrencyUiState, view
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         AppCard(Modifier.padding(16.dp)) {
-            Metric("Live balance", formatRupees(state.liveBalance), color = MaterialTheme.colorScheme.primary)
+            Row {
+                Metric("Allocated budget", formatRupees(event.fundsGiven), Modifier.weight(1f))
+                Metric("Live balance", formatRupees(state.liveBalance), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+            }
             Spacer(Modifier.height(12.dp))
             Row {
-                Metric("Initial", formatRupees(event.fundsGiven), Modifier.weight(1f))
                 Metric("Collected", "+${formatRupees(state.totalCollected)}", Modifier.weight(1f), MaterialTheme.colorScheme.success)
-                Metric("Spent", "−${formatRupees(state.totalSpent)}", Modifier.weight(1f), MaterialTheme.colorScheme.error)
+                Metric("Verified spend", "−${formatRupees(state.totalSpent)}", Modifier.weight(1f))
             }
         }
         AppTabs(listOf("Ledger", if (state.isAdmin) "Expense" else "Contribute", "Analytics"), tab) { tab = it }
@@ -179,31 +211,38 @@ private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, isAdmin: 
         }
         items(list, key = { "${it.collection}_${it.id}" }) { tx ->
             val credit = tx.type == "credit"
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            val cs = MaterialTheme.colorScheme
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = if (isAdmin) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (credit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            if (tx.paymentMethod == "Stripe") {
-                                Spacer(Modifier.width(6.dp))
-                                StatusPill("Card", MaterialTheme.colorScheme.secondary)
-                            }
-                        }
                         Text(
-                            if (credit) "${tx.desc} · ${tx.dateStr}" else "by ${tx.userName} · ${tx.dateStr}",
+                            if (credit) tx.userName.ifBlank { tx.desc } else tx.desc.ifBlank { "Expense" },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            listOf(
+                                if (credit) "CREDIT" else "DEBIT",
+                                if (tx.paymentMethod == "Stripe") "Card" else tx.paymentMethod.ifBlank { null },
+                                if (credit) tx.desc else "by ${tx.userName}",
+                                tx.dateStr
+                            ).filterNot { it.isNullOrBlank() }.joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = cs.muted
                         )
                     }
                     Text(
                         "${if (credit) "+" else "−"}${formatRupees(tx.amount)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (credit) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.error
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (credit) cs.success else cs.onSurface
                     )
-                    if (isAdmin) IconButton(onClick = { onDelete(tx) }) { Icon(Icons.Default.Delete, contentDescription = "Reverse") }
+                    if (isAdmin) IconButton(onClick = { onDelete(tx) }) { Icon(Icons.Default.Delete, contentDescription = "Reverse", tint = cs.onSurfaceVariant) }
                 }
             }
         }

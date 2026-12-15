@@ -27,6 +27,11 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Verified
+import com.anurag.activestudent.ui.theme.muted
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,7 +76,12 @@ fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountVi
     var section by rememberSaveable { mutableIntStateOf(0) }
     var confirmSignOut by remember { mutableStateOf(false) }
 
-    AppScaffold(title = "Account", error = state.errorMessage, onClearMessages = viewModel::clearMessages) {
+    AppScaffold(
+        title = "Account",
+        subtitle = "Student Identity • ${user.rollNo.ifBlank { user.email.substringBefore('@').uppercase() }}",
+        error = state.errorMessage,
+        onClearMessages = viewModel::clearMessages
+    ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
             item { ProfileCard(user, state.privacy.isPublic) }
             item { Segmented(listOf("General", "Account"), section, { section = it }, Modifier.fillMaxWidth()) }
@@ -80,10 +90,9 @@ fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountVi
             } else {
                 account(state, viewModel)
                 item {
-                    OutlinedButton(
+                    Button(
                         onClick = { confirmSignOut = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -112,18 +121,36 @@ private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
         FirebaseRepo.isSuperAdmin(user.email) -> "SUPER ADMIN"
         else -> user.role.ifBlank { "student" }.replace('_', ' ').uppercase()
     }
+    val cs = MaterialTheme.colorScheme
+    val university = user.email.endsWith("@anurag.edu.in", ignoreCase = true)
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarOrImage(url = "", name = user.fullName, modifier = Modifier.size(56.dp), isCircle = true)
-            Spacer(Modifier.width(16.dp))
+            AvatarOrImage(url = "", name = user.fullName, modifier = Modifier.size(52.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(user.fullName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    StatusPill(role)
-                    val color = if (isPublic) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.onSurfaceVariant
-                    Icon(if (isPublic) Icons.Default.Public else Icons.Default.Lock, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-                    Text(if (isPublic) "Public" else "Private", style = MaterialTheme.typography.labelMedium, color = color)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(user.fullName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (university) Icon(Icons.Default.Verified, contentDescription = "Verified student", tint = cs.primary, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    listOf(user.rollNo, role).filter(String::isNotBlank).joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        listOf(if (university) "Anurag University" else user.email, user.yearOfStudy).filter(String::isNotBlank).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text("•", style = MaterialTheme.typography.bodySmall, color = cs.muted)
+                    Icon(if (isPublic) Icons.Default.Public else Icons.Default.Lock, contentDescription = null, tint = if (isPublic) cs.success else cs.muted, modifier = Modifier.size(12.dp))
+                    Text(if (isPublic) "Public" else "Private", style = MaterialTheme.typography.bodySmall, color = if (isPublic) cs.success else cs.muted)
                 }
             }
         }
@@ -133,7 +160,7 @@ private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
 private fun LazyListScope.general(state: AccountUiState, viewModel: AccountViewModel) {
     item { SectionHeader("Appearance") }
     item {
-        OutlinedCard(Modifier.fillMaxWidth()) {
+        OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             ListItem(
                 headlineContent = { Text("Theme") },
                 leadingContent = { Icon(Icons.Default.DarkMode, contentDescription = null) },
@@ -149,7 +176,7 @@ private fun LazyListScope.general(state: AccountUiState, viewModel: AccountViewM
     }
     item { SectionHeader("Integrations") }
     item {
-        OutlinedCard(Modifier.fillMaxWidth()) {
+        OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             SwitchRow(
                 Icons.Default.EventAvailable, "Calendar sync", "Add KONKT events you apply for to your calendar",
                 state.calendarSync, viewModel::setCalendarSync
@@ -162,7 +189,7 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
     val p = state.privacy
     item { SectionHeader("Privacy & visibility") }
     item {
-        OutlinedCard(Modifier.fillMaxWidth()) {
+        OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             SwitchRow(
                 if (p.isPublic) Icons.Default.Public else Icons.Default.Lock, "Public profile",
                 if (p.isPublic) "Anyone can find and follow you" else "Only followers see your profile",
@@ -206,7 +233,7 @@ private fun ContactSection(
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse" else "Expand")
         }
         if (expanded) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
+            OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 if (contacts.isEmpty()) {
                     ListItem(
                         headlineContent = { Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -248,9 +275,8 @@ private fun SwitchRow(icon: ImageVector, title: String, subtitle: String?, check
 private fun SectionHeader(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 8.dp, start = 2.dp)
     )
 }
 

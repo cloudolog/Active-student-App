@@ -61,6 +61,20 @@ import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.components.Metric
 import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.theme.success
+import com.anurag.activestudent.ui.theme.muted
+import com.anurag.activestudent.ui.components.CardTitleRow
+import com.anurag.activestudent.ui.components.DotLegend
+import com.anurag.activestudent.ui.components.DotStatus
+import com.anurag.activestudent.ui.components.InfoBanner
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.roundToInt
 
 @Composable
 private fun statusColor(status: String): Color = when (status) {
@@ -79,8 +93,12 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
     val room = state.selectedRoom
 
     AppScaffold(
-        title = room?.title ?: "Polls & Quiz",
-        subtitle = if (state.isAdmin) "Admin" else null,
+        title = room?.title ?: "Campus Poll & Quiz",
+        subtitle = when {
+            room != null -> null
+            state.isAdmin -> "Admin • Manage election rooms"
+            else -> "Transparent digital polls & quizzes"
+        },
         onBack = room?.let { { viewModel.exitRoom() } },
         error = state.errorMessage,
         success = state.successMessage,
@@ -98,26 +116,36 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
         when {
             room == null -> {
                 if (!state.isAdmin) {
-                    AppTabs(listOf("Active", "Results"), state.selectedTab, viewModel::setTab)
+                    AppTabs(listOf("Active Polls & Quizzes", "Past Results"), state.selectedTab, viewModel::setTab)
                 }
                 val rooms = when {
                     state.isAdmin -> state.allRooms
                     state.selectedTab == 0 -> state.allRooms.filter { it.status == "active" }
                     else -> state.allRooms.filter { it.status == "ended" }
                 }
-                when {
-                    state.isLoading -> LoadingBox("Loading polls…")
-                    rooms.isEmpty() -> EmptyState(
-                        Icons.Default.HowToVote,
-                        when {
-                            state.isAdmin -> "No rooms yet"
-                            state.selectedTab == 0 -> "No active polls"
-                            else -> "No past results"
-                        },
-                        if (state.isAdmin) "Tap New room to create one." else "Check back when a poll opens."
-                    )
-                    else -> LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                        items(rooms, key = { it.id }) { r ->
+                LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
+                    if (state.selectedTab == 0 || state.isAdmin) item {
+                        InfoBanner(
+                            Icons.Default.HowToVote,
+                            "Participate & Make Your Voice Heard",
+                            "Encrypted elections, candidate manifests, and real-time result tallies."
+                        )
+                    }
+                    item { DotLegend(urgent = "Not started", open = "Live", done = "Closed") }
+                    when {
+                    state.isLoading -> item { LoadingBox("Loading polls…") }
+                    rooms.isEmpty() -> item {
+                        EmptyState(
+                            Icons.Default.HowToVote,
+                            when {
+                                state.isAdmin -> "No rooms yet"
+                                state.selectedTab == 0 -> "No active polls"
+                                else -> "No past results"
+                            },
+                            if (state.isAdmin) "Tap New room to create one." else "Check back when a poll opens."
+                        )
+                    }
+                    else -> items(rooms, key = { it.id }) { r ->
                             RoomCard(
                                 room = r,
                                 isAdmin = state.isAdmin,
@@ -152,40 +180,48 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
 private fun RoomCard(room: ElectionRoom, isAdmin: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val isPrivate = room.roomType == "private"
+    val dot = when (room.status) {
+        "active" -> DotStatus.Open
+        "ended" -> DotStatus.Done
+        else -> DotStatus.Urgent
+    }
     AppCard(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (isPrivate) Icons.Default.Lock else Icons.Default.Public,
-                contentDescription = if (isPrivate) "Private" else "Public",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(room.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            StatusPill(statusLabel(room.status), statusColor(room.status))
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            room.noticeMessage.ifBlank { "Tap to open." },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (room.createdAtMillis > 0) {
-            Text("Created ${formatShortDate(room.createdAtMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isAdmin) TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            Spacer(Modifier.weight(1f))
-            FilledTonalButton(onClick = onOpen) {
-                Text(
-                    when {
-                        isAdmin -> "Manage"
-                        room.status == "ended" -> "View results"
-                        isPrivate -> "Unlock"
-                        else -> "Vote"
-                    }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CardTitleRow(room.title, dot) {
+                Icon(
+                    if (isPrivate) Icons.Default.Lock else Icons.Default.Language,
+                    contentDescription = if (isPrivate) "Private" else "Public",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 1.dp).size(22.dp)
                 )
+            }
+            Text(
+                room.noticeMessage.ifBlank { if (isPrivate) "Private room • secret key required." else "Open to all students." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    listOfNotNull(statusLabel(room.status), room.createdAtMillis.takeIf { it > 0 }?.let { "Created: ${formatShortDate(it)}" }).joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.muted,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isAdmin) {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete room", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Button(onClick = onOpen) {
+                    Text(
+                        when {
+                            isAdmin -> "Manage"
+                            room.status == "ended" -> "View results"
+                            isPrivate -> "Unlock & Vote"
+                            else -> "Enter Ballot"
+                        }
+                    )
+                }
             }
         }
     }
@@ -209,80 +245,104 @@ private fun BallotView(
     isBusy: Boolean,
     onVote: (Candidate) -> Unit
 ) {
-    var pending by remember { mutableStateOf<Candidate?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-        if (room.noticeMessage.isNotBlank()) {
-            item { Text(room.noticeMessage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+    // Select, then "Confirm & Cast Ballot": the two steps are the confirmation (votes can't be changed).
+    var selected by remember(room.id) { mutableStateOf<Candidate?>(null) }
+    val cs = MaterialTheme.colorScheme
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text(
+                room.noticeMessage.ifBlank { "Select one candidate to cast your anonymous ballot." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant
+            )
         }
         when {
             userVote != null -> item {
                 AppCard {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.success, modifier = Modifier.size(48.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("Vote submitted", style = MaterialTheme.typography.titleLarge)
-                        Text("You voted for ${userVote.candidateName}.", style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = cs.primary, modifier = Modifier.size(40.dp))
+                        Text("Submitted ✓", style = MaterialTheme.typography.titleMedium)
+                        Text("You voted for ${userVote.candidateName}.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     }
                 }
             }
             candidates.isEmpty() -> item { EmptyState(Icons.Default.HowToVote, "No candidates yet") }
-            else -> items(candidates, key = { it.id }) { c ->
-                AppCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AvatarOrImage(c.img, c.name, Modifier.size(56.dp), isCircle = true)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, style = MaterialTheme.typography.titleMedium)
-                            Text(c.position, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                            if (c.motto.isNotBlank()) {
-                                Text("“${c.motto}”", style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> {
+                items(candidates, key = { it.id }) { c ->
+                    val isSel = selected?.id == c.id
+                    Surface(
+                        onClick = { selected = c },
+                        shape = MaterialTheme.shapes.small,
+                        color = if (isSel) cs.primaryContainer else cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, if (isSel) cs.primary else cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AvatarOrImage(c.img, c.name, Modifier.size(40.dp), isCircle = true)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    listOf(c.position, c.motto.takeIf(String::isNotBlank)?.let { "Manifest: $it" }).filterNotNull().joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.muted
+                                )
                             }
+                            RadioButton(selected = isSel, onClick = { selected = c })
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { pending = c }, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) {
-                        Text("Vote for ${c.name.substringBefore(" ")}")
-                    }
+                }
+                item {
+                    Button(
+                        onClick = { selected?.let(onVote) },
+                        enabled = !isBusy && selected != null,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp)
+                    ) { Text("Confirm & Cast Ballot") }
                 }
             }
         }
-    }
-    pending?.let { c ->
-        ConfirmDialog(
-            title = "Confirm vote",
-            text = "Vote for ${c.name} (${c.position})? Votes are anonymous and can't be changed.",
-            confirmLabel = "Vote",
-            onConfirm = { onVote(c) },
-            onDismiss = { pending = null }
-        )
     }
 }
 
 @Composable
 private fun ResultsView(candidates: List<Candidate>) {
     if (candidates.isEmpty()) {
-        EmptyState(Icons.Default.HowToVote, "No candidates took part")
+        EmptyState(Icons.Default.HowToVote, "No candidates took part", modifier = Modifier.padding(16.dp))
         return
     }
+    val total = candidates.sumOf { it.voteCount }
+    val cs = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-        itemsIndexed(candidates, key = { _, c -> c.id }) { i, c ->
-            val winner = i == 0 && c.voteCount > 0
+        item {
             AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("#${i + 1}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(36.dp))
-                    AvatarOrImage(c.img, c.name, Modifier.size(44.dp), isCircle = true)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(c.name, style = MaterialTheme.typography.titleMedium)
-                            if (winner) {
-                                Spacer(Modifier.width(6.dp))
-                                StatusPill("Winner", MaterialTheme.colorScheme.success)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardTitleRow("Final tally", DotStatus.Done)
+                    candidates.forEachIndexed { i, c ->
+                        val winner = i == 0 && c.voteCount > 0
+                        val pct = if (total == 0) 0f else c.voteCount.toFloat() / total
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row {
+                                Text(
+                                    c.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (winner) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (winner) cs.onSurface else cs.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("${(pct * 100).roundToInt()}% (${c.voteCount})", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                color = if (winner) cs.primary else cs.outline,
+                                trackColor = cs.surfaceContainerHighest,
+                                strokeCap = StrokeCap.Round,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
+                                modifier = Modifier.fillMaxWidth().height(8.dp)
+                            )
                         }
-                        Text(c.position, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("${c.voteCount}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("$total verified votes", style = MaterialTheme.typography.bodySmall, color = cs.muted)
                 }
             }
         }

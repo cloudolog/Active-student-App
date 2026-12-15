@@ -70,7 +70,16 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import com.anurag.activestudent.ui.theme.MetricLabelStyle
+import com.anurag.activestudent.ui.theme.muted
 import com.anurag.activestudent.ui.theme.success
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.font.FontWeight
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 
@@ -112,7 +121,7 @@ fun AppScaffold(
                         if (subtitle != null) {
                             Text(
                                 subtitle,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -149,10 +158,12 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val inner: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(16.dp), content = content) }
+    // Flat filled container + 1dp hairline border.
+    val colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     if (onClick != null) {
-        OutlinedCard(onClick = onClick, modifier = modifier.fillMaxWidth(), content = inner)
+        OutlinedCard(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
     } else {
-        OutlinedCard(modifier = modifier.fillMaxWidth(), content = inner)
+        OutlinedCard(modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
     }
 }
 
@@ -179,19 +190,161 @@ fun AppTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         trailingIcon = trailingIcon,
+        shape = MaterialTheme.shapes.small,
+        colors = fieldColors(),
         modifier = modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun fieldColors() = with(MaterialTheme.colorScheme) {
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = surfaceContainerHigh,
+        unfocusedContainerColor = surfaceContainerHigh,
+        unfocusedBorderColor = outlineVariant
+    )
+}
+
+/** 56dp pill search bar. */
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = if (value.isEmpty()) null else ({
+            IconButton(onClick = { onValueChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear") }
+        }),
+        singleLine = true,
+        shape = CircleShape,
+        colors = fieldColors(),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+/** Top-of-screen explainer: icon tile + bold title + one-line description. */
+@Composable
+fun InfoBanner(icon: ImageVector, title: String, description: String) {
+    AppCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Status dot semantics shared by every list: red = due within a day, green = open / time left, blue = paid / done. */
+enum class DotStatus { Urgent, Open, Done, Closed }
+
+@Composable
+fun DotStatus.color(): Color = with(MaterialTheme.colorScheme) {
+    when (this@color) {
+        DotStatus.Urgent -> error
+        DotStatus.Open -> success
+        DotStatus.Done -> primary
+        DotStatus.Closed -> outline
+    }
+}
+
+@Composable
+fun StatusDot(status: DotStatus, modifier: Modifier = Modifier, size: Dp = 10.dp) {
+    Box(modifier.size(size).clip(CircleShape).background(status.color()))
+}
+
+/** Legend explaining the three dot colours; [done] is the per-screen word for blue (Paid, Submitted…). */
+@Composable
+fun DotLegend(urgent: String = "1 day left", open: String = "Time left", done: String = "Paid") {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(DotStatus.Urgent to urgent, DotStatus.Open to open, DotStatus.Done to done).forEach { (s, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusDot(s, size = 8.dp)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Small bordered tag (skills, tokens). */
+@Composable
+fun Tag(text: String, emphasized: Boolean = false) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        contentColor = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Text(
+            text,
+            style = if (emphasized) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** Card header: bold title left, status dot right. */
+@Composable
+fun CardTitleRow(title: String, status: DotStatus?, leading: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        leading?.invoke()
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (status != null) StatusDot(status, Modifier.padding(top = 6.dp))
+    }
+}
+
+/** "Done" state for a primary action: tonal blue with a blue outline ("Enrolled ✓", "Submitted ✓"). */
+@Composable
+fun DoneButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    ) { Text(text) }
 }
 
 /** Primary tabs with muted unselected labels. */
 @Composable
 fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = selected) {
+    PrimaryTabRow(
+        selectedTabIndex = selected,
+        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+    ) {
         labels.forEachIndexed { i, label ->
             Tab(
                 selected = selected == i,
                 onClick = { onSelect(i) },
-                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected == i) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                selectedContentColor = MaterialTheme.colorScheme.onSurface,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -222,11 +375,28 @@ fun ChoiceChips(
             .padding(horizontal = bleed),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val cs = MaterialTheme.colorScheme
         options.forEach { option ->
+            val isSelected = option == selected
             FilterChip(
-                selected = option == selected,
+                selected = isSelected,
                 onClick = { onSelect(option) },
-                label = { Text(label(option)) }
+                label = { Text(label(option), style = MaterialTheme.typography.labelMedium, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = cs.surfaceContainerHighest,
+                    labelColor = cs.onSurface,
+                    selectedContainerColor = cs.primary,
+                    selectedLabelColor = cs.onPrimary
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
+                    borderColor = cs.outlineVariant,
+                    selectedBorderColor = cs.primary,
+                    selectedBorderWidth = 1.dp
+                ),
+                modifier = Modifier.height(36.dp)
             )
         }
     }
@@ -294,14 +464,13 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null
 ) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+    AppCard(modifier) {
+      Column(
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-            Icon(icon, contentDescription = null, modifier = Modifier.padding(20.dp).size(32.dp))
-        }
-        Spacer(Modifier.height(20.dp))
+      ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+        Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (body != null) {
             Spacer(Modifier.height(4.dp))
@@ -316,6 +485,7 @@ fun EmptyState(
             Spacer(Modifier.height(16.dp))
             action()
         }
+      }
     }
 }
 
@@ -354,9 +524,9 @@ fun Metric(
     color: Color = MaterialTheme.colorScheme.onSurface,
     align: Alignment.Horizontal = Alignment.Start
 ) {
-    Column(modifier, horizontalAlignment = align) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleLarge, color = color)
+    Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label.uppercase(), style = MetricLabelStyle, color = MaterialTheme.colorScheme.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = color)
     }
 }
 

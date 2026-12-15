@@ -29,7 +29,7 @@ data class Privacy(
 
 data class AccountUiState(
     // Device preferences (SharedPreferences): theme must apply before Firestore loads.
-    val themeMode: ThemeMode = ThemeMode.System,
+    val themeMode: ThemeMode = ThemeMode.Dark,
     val calendarSync: Boolean = true,
     val privacy: Privacy = Privacy(),
     val followers: List<FollowContact> = emptyList(),
@@ -43,7 +43,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _uiState = MutableStateFlow(
         AccountUiState(
-            themeMode = runCatching { ThemeMode.valueOf(prefs.getString("themeMode", null)!!) }.getOrDefault(ThemeMode.System),
+            // Default Dark: the app's design is OLED-black first; students can switch to System/Light.
+            themeMode = runCatching { ThemeMode.valueOf(prefs.getString("themeMode", null)!!) }.getOrDefault(ThemeMode.Dark),
             calendarSync = prefs.getBoolean("calendarSync", true)
         )
     )
