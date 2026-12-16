@@ -83,6 +83,12 @@ private val ColorScheme.isDark get() = surface.luminance() < 0.5f
 /** Material has no "success" role: green status dot / credit amounts. */
 val ColorScheme.success: Color get() = if (isDark) Color(0xFF30D158) else Color(0xFF1E7E34)
 
+/** Brighter blue for prices, active nav, verified badges. */
+val ColorScheme.primaryBright: Color get() = if (isDark) Color(0xFF2997FF) else primary
+
+/** Nav bar top border. */
+val ColorScheme.navBorder: Color get() = if (isDark) Color(0xFF222222) else outlineVariant
+
 /** Muted meta text (dates, "Posted by"). */
 val ColorScheme.muted: Color get() = if (isDark) Color(0xFF6E6E73) else Color(0xFF8E8E93)
 

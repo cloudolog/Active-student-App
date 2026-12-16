@@ -27,6 +27,9 @@ data class VotingUiState(
     val selectedRoom: ElectionRoom? = null,
     val candidates: List<Candidate> = emptyList(),
     val userVote: UserVote? = null,
+    val votedRoomIds: Set<String> = emptySet(),
+    /** Candidates of ended rooms, by room id, most votes first (Past Results). */
+    val tallies: Map<String, List<Candidate>> = emptyMap(),
     val errorMessage: String? = null,
     val successMessage: String? = null
 )
@@ -41,6 +44,9 @@ class VotingViewModel : ViewModel() {
     private var roomDocListener: ListenerRegistration? = null
     private var candidatesListener: ListenerRegistration? = null
     private var userVoteListener: ListenerRegistration? = null
+    private var votesListener: ListenerRegistration? = null
+    private var talliesListener: ListenerRegistration? = null
+    private var tallyIds: List<String> = emptyList()
     private var currentUid: String? = null
 
     fun bindUser(user: UserProfile) {
@@ -70,8 +76,43 @@ class VotingViewModel : ViewModel() {
                     }
                     state.copy(isLoading = false, allRooms = rooms, selectedRoom = updatedSelected)
                 }
+                watchTallies(rooms.filter { it.status == "ended" }.map { it.id }.take(30))
+            }
+
+        votesListener = db.collection("users").document(user.uid).collection("votes")
+            .addSnapshotListener { snap, _ ->
+                _uiState.update { it.copy(votedRoomIds = snap?.documents.orEmpty().mapTo(HashSet()) { d -> d.id }) }
             }
     }
+
+    // ponytail: whereIn caps at 30 rooms; page the query if past results grow beyond that.
+    private fun watchTallies(ids: List<String>) {
+        if (ids == tallyIds) return
+        tallyIds = ids
+        talliesListener?.remove()
+        talliesListener = null
+        if (ids.isEmpty()) {
+            _uiState.update { it.copy(tallies = emptyMap()) }
+            return
+        }
+        talliesListener = db.collection("candidates").whereIn("electionId", ids)
+            .addSnapshotListener { snap, _ ->
+                val byRoom = snap?.documents.orEmpty().map { it.toCandidate() }
+                    .groupBy { it.electionId }
+                    .mapValues { (_, list) -> list.sortedByDescending { it.voteCount } }
+                _uiState.update { it.copy(tallies = byRoom) }
+            }
+    }
+
+    private fun DocumentSnapshot.toCandidate() = Candidate(
+        id = id,
+        electionId = safeString("electionId"),
+        name = safeString("name"),
+        position = safeString("position"),
+        motto = safeString("motto"),
+        img = safeString("img"),
+        voteCount = safeInt("voteCount")
+    )
 
     fun setTab(tab: Int) {
         _uiState.update { it.copy(selectedTab = tab, errorMessage = null, successMessage = null) }
@@ -103,17 +144,7 @@ class VotingViewModel : ViewModel() {
                     _uiState.update { it.copy(errorMessage = err.message) }
                     return@addSnapshotListener
                 }
-                val list = snap?.documents.orEmpty().map { doc ->
-                    Candidate(
-                        id = doc.id,
-                        electionId = doc.safeString("electionId"),
-                        name = doc.safeString("name"),
-                        position = doc.safeString("position"),
-                        motto = doc.safeString("motto"),
-                        img = doc.safeString("img"),
-                        voteCount = doc.safeInt("voteCount")
-                    )
-                }.sortedByDescending { it.voteCount }
+                val list = snap?.documents.orEmpty().map { it.toCandidate() }.sortedByDescending { it.voteCount }
                 _uiState.update { it.copy(candidates = list) }
             }
 
@@ -183,7 +214,7 @@ class VotingViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     isActionBusy = false,
-                    successMessage = "Vote recorded for ${candidate.name}!"
+                    successMessage = "Encrypted vote recorded on Campus Ledger"
                 )
             }
         }.addOnFailureListener { ex ->
@@ -401,6 +432,11 @@ class VotingViewModel : ViewModel() {
     fun clearListeners() {
         roomsListener?.remove()
         roomsListener = null
+        votesListener?.remove()
+        votesListener = null
+        talliesListener?.remove()
+        talliesListener = null
+        tallyIds = emptyList()
         stopRoomListeners()
         currentUid = null
     }

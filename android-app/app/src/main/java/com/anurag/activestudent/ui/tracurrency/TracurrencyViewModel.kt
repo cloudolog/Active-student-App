@@ -30,6 +30,8 @@ data class TracurrencyUiState(
     val totalCollected: Double = 0.0,
     val totalSpent: Double = 0.0,
     val liveBalance: Double = 0.0,
+    /** This student's own contributions across all rooms (paid dots, Account total). */
+    val myCredits: List<LedgerTx> = emptyList(),
     val errorMessage: String? = null,
     val successMessage: String? = null
 )
@@ -46,6 +48,7 @@ class TracurrencyViewModel : ViewModel() {
     private var eventListener: ListenerRegistration? = null
     private var ledgerListener: ListenerRegistration? = null
     private var expenseListener: ListenerRegistration? = null
+    private var myCreditsListener: ListenerRegistration? = null
 
     private var rawLedgerDocs: List<LedgerTx> = emptyList()
     private var rawExpenseDocs: List<LedgerTx> = emptyList()
@@ -74,6 +77,17 @@ class TracurrencyViewModel : ViewModel() {
                     state.copy(isLoading = false, events = list, selectedEvent = updated)
                 }
             }
+
+        myCreditsListener = db.collection("ledger")
+            .whereEqualTo("userEmail", user.email)
+            .addSnapshotListener { snap, _ ->
+                val mine = snap?.documents.orEmpty().map { it.toLedgerTx("ledger") }.filter { it.type == "credit" }
+                _uiState.update { it.copy(myCredits = mine) }
+            }
+    }
+
+    fun notify(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
     }
 
     fun openEvent(event: TracurrencyEvent) {
@@ -219,7 +233,7 @@ class TracurrencyViewModel : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
-                        successMessage = if (isAdmin) "Expenditure recorded!" else "Contribution added to ledger!"
+                        successMessage = if (isAdmin) "Expenditure recorded!" else "Contribution paid via UPI — status updated"
                     )
                 }
             }
@@ -325,6 +339,8 @@ class TracurrencyViewModel : ViewModel() {
     fun clearListeners() {
         lobbyListener?.remove()
         lobbyListener = null
+        myCreditsListener?.remove()
+        myCreditsListener = null
         stopEventListeners()
         currentUser = null
     }

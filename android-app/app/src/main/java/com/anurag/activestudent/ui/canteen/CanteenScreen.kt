@@ -1,10 +1,11 @@
 package com.anurag.activestudent.ui.canteen
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,26 +29,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,53 +50,56 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anurag.activestudent.data.CanteenItem
 import com.anurag.activestudent.data.CanteenOrder
 import com.anurag.activestudent.data.formatDateTime
 import com.anurag.activestudent.data.formatRupees
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppSheet
 import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
+import com.anurag.activestudent.ui.components.BlueButton
+import com.anurag.activestudent.ui.components.BtnSize
+import com.anurag.activestudent.ui.components.CardBottom
+import com.anurag.activestudent.ui.components.CardTop
 import com.anurag.activestudent.ui.components.ChoiceChips
 import com.anurag.activestudent.ui.components.ConfirmDialog
 import com.anurag.activestudent.ui.components.DonutChart
+import com.anurag.activestudent.ui.components.DotLegend
+import com.anurag.activestudent.ui.components.DotStatus
 import com.anurag.activestudent.ui.components.EmptyState
 import com.anurag.activestudent.ui.components.ListPadding
 import com.anurag.activestudent.ui.components.ListSpacing
 import com.anurag.activestudent.ui.components.LoadingBox
 import com.anurag.activestudent.ui.components.MessageBanner
+import com.anurag.activestudent.ui.components.MetaText
 import com.anurag.activestudent.ui.components.Metric
+import com.anurag.activestudent.ui.components.PickupToken
 import com.anurag.activestudent.ui.components.QrCodeImage
-import com.anurag.activestudent.ui.components.StatusPill
-import com.anurag.activestudent.ui.components.StripeCardPaymentForm
-import com.anurag.activestudent.ui.theme.success
-import com.anurag.activestudent.ui.theme.muted
-import com.anurag.activestudent.ui.components.DotLegend
-import com.anurag.activestudent.ui.components.DotStatus
 import com.anurag.activestudent.ui.components.SearchField
 import com.anurag.activestudent.ui.components.StatusDot
-import com.anurag.activestudent.ui.components.Tag
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material3.Surface
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.anurag.activestudent.ui.components.StatusPill
+import com.anurag.activestudent.ui.components.StripeCardPaymentForm
+import com.anurag.activestudent.ui.theme.muted
+import com.anurag.activestudent.ui.theme.primaryBright
+import com.anurag.activestudent.ui.theme.success
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
-private val MenuCategories = listOf("All", "Veg", "Non-Veg", "Essentials")
+private val MenuCategories = listOf("All", "Breakfast", "Lunch", "Snacks")
 private const val GST = 0.05
 
 @Composable
@@ -111,7 +109,7 @@ private fun orderStatusColor(status: String) = when (status) {
     else -> MaterialTheme.colorScheme.tertiary
 }
 
-/** Red = ready, pick it up now; green = being prepared; blue = picked up. */
+/** Red = ready, pick it up now; green = scheduled / being prepared; blue = paid & picked up. */
 private fun orderDot(status: String) = when (status) {
     "ready" -> DotStatus.Urgent
     "picked_up" -> DotStatus.Done
@@ -119,7 +117,8 @@ private fun orderDot(status: String) = when (status) {
 }
 
 private fun orderStatusLabel(status: String) = status.replace('_', ' ').replaceFirstChar { it.uppercase() }
-private fun CanteenOrder.summary() = items.joinToString(", ") { "${it.qty}× ${it.name}" }
+private fun CanteenOrder.summary() = items.joinToString(", ") { "${it.qty}x ${it.name}" }
+private val CanteenOrder.token get() = "PK-" + orderId.filter(Char::isLetterOrDigit).takeLast(2).uppercase()
 
 @Composable
 fun CanteenScreen(state: CanteenUiState, viewModel: CanteenViewModel) {
@@ -139,7 +138,6 @@ fun CanteenScreen(state: CanteenUiState, viewModel: CanteenViewModel) {
 
 // ---------- Student ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
     var tab by remember { mutableIntStateOf(0) }
@@ -155,13 +153,9 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
         error = state.errorMessage,
         success = state.successMessage,
         onClearMessages = viewModel::clearMessages,
-        actions = {
-            IconButton(onClick = { if (cartCount > 0) showCart = true }) {
-                BadgedBox(badge = { if (cartCount > 0) Badge { Text("$cartCount") } }) {
-                    Icon(Icons.Default.ShoppingBag, contentDescription = "Tray", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        actionIcon = Icons.Outlined.ShoppingBag,
+        actionLabel = "Tray",
+        onAction = if (cartCount > 0) ({ showCart = true }) else null
     ) {
         AppTabs(listOf("Menu", "My Orders (${state.myOrders.size})"), tab) { tab = it }
         if (tab == 0) {
@@ -170,12 +164,12 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
                     (query.isBlank() || it.name.contains(query, true) || it.desc.contains(query, true))
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                item { SearchField(query, { query = it }, "Biryani, Chai, Samosa…") }
-                item { ChoiceChips(MenuCategories, filter, { filter = it }, bleed = 16.dp) }
+                item { SearchField(query, { query = it }, "Biryani, Chai, Samosa...") }
+                item { ChoiceChips(MenuCategories, filter, { filter = it }) }
                 if (cartCount > 0) item { TrayBar(cartCount, subtotal * (1 + GST)) { showCart = true } }
                 when {
                     state.isLoading -> item { LoadingBox("Loading today's menu…") }
-                    menu.isEmpty() -> item { EmptyState(Icons.Default.Fastfood, "Nothing matches") }
+                    menu.isEmpty() -> item { EmptyState(Icons.Default.Fastfood, "Nothing matches", "Try another meal or search term.") }
                     else -> items(menu, key = { it.id }) { item ->
                         MenuItemCard(
                             item = item,
@@ -187,31 +181,10 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                item { DotLegend(urgent = "Ready for pickup", open = "Preparing", done = "Picked up") }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { DotLegend(urgent = "Due / Pickup ≤1d", open = "Scheduled", done = "Paid") }
                 if (state.myOrders.isEmpty()) item { EmptyState(Icons.Default.Fastfood, "No orders yet", "Orders you place show up here with a QR receipt.") }
-                items(state.myOrders, key = { it.docId }) { order ->
-                    AppCard(onClick = { viewModel.showReceipt(order) }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(order.orderId, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                Tag(orderStatusLabel(order.status).uppercase(), emphasized = true)
-                                Spacer(Modifier.weight(1f))
-                                StatusDot(orderDot(order.status))
-                            }
-                            Text(order.summary(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    "${if (order.paymentMethod == "Stripe") "Card" else order.paymentMethod} • ${formatDateTime(order.timestampMillis)} • Tap for QR",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.muted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(formatRupees(order.totalAmount, true), style = PriceStyle, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
+                items(state.myOrders, key = { it.docId }) { OrderCard(it) { viewModel.showReceipt(it) } }
             }
         }
     }
@@ -221,40 +194,84 @@ private fun StudentView(state: CanteenUiState, viewModel: CanteenViewModel) {
     }
 }
 
-private val PriceStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+@Composable
+private fun OrderCard(order: CanteenOrder, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    AppCard(onClick = onOpen) {
+        CardTop(orderDot(order.status), centered = true, gap = 8.dp) {
+            Text(order.orderId, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            PickupToken("TOKEN ${order.token}")
+        }
+        Text(order.summary(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        CardBottom(
+            left = {
+                val paid = when (order.paymentMethod) {
+                    "Stripe" -> "Paid by card"
+                    "Cash" -> "Cash on pickup"
+                    "" -> null
+                    else -> "Paid via ${order.paymentMethod}"
+                }
+                MetaText(listOfNotNull(orderStatusLabel(order.status), paid, formatDateTime(order.timestampMillis)).joinToString(" • "))
+            },
+            right = { Price(formatRupees(order.totalAmount, true)) }
+        )
+    }
+}
+
+@Composable
+private fun Price(text: String, modifier: Modifier = Modifier) {
+    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primaryBright, modifier = modifier)
+}
 
 /** "n items in tray / Total …" bar with Place Order; opens the checkout sheet. */
 @Composable
 private fun TrayBar(count: Int, total: Double, onPlace: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth()
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainerHighest)
+            .border(1.dp, cs.outline, shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("$count ${if (count == 1) "item" else "items"} in tray", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Text("Total: ${formatRupees(total, true)} incl. GST", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.muted)
-            }
-            Button(onClick = onPlace, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.height(36.dp)) { Text("Place Order") }
+        Column(Modifier.weight(1f)) {
+            Text("$count ${if (count == 1) "item" else "items"} in tray", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            MetaText("Total: ${formatRupees(total, true)} • Ready in 10 mins")
         }
+        BlueButton("Place Order", onPlace, size = BtnSize.Compact)
     }
 }
 
 @Composable
 private fun QtyStepper(qty: Int, onDelta: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Surface(shape = CircleShape, color = cs.primaryContainer, border = BorderStroke(1.dp, cs.primary)) {
-        Row(Modifier.height(36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onDelta(-1) }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Remove, contentDescription = "Less", tint = cs.onSurface, modifier = Modifier.size(18.dp))
-            }
-            Text("$qty", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
-            IconButton(onClick = { onDelta(1) }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Add, contentDescription = "More", tint = cs.onSurface, modifier = Modifier.size(18.dp))
-            }
-        }
+    Row(
+        Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(cs.primaryContainer)
+            .border(1.dp, cs.primary, CircleShape)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        StepButton(Icons.Default.Remove, "Decrease quantity") { onDelta(-1) }
+        Text("$qty", fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 20.dp))
+        StepButton(Icons.Default.Add, "Increase quantity") { onDelta(1) }
+    }
+}
+
+@Composable
+private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -262,87 +279,78 @@ private fun QtyStepper(qty: Int, onDelta: (Int) -> Unit) {
 private fun MenuItemCard(item: CanteenItem, qty: Int, onAdd: () -> Unit, onDelta: (Int) -> Unit) {
     val soldOut = item.stock <= 0
     val cs = MaterialTheme.colorScheme
-    // Text-forward card: name, diet dot + category + stock, one-line description, blue price; Add / stepper on the right.
     AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.name, style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val diet = when {
-                        item.category.equals("Veg", true) -> cs.success
-                        item.category.equals("Non-Veg", true) -> cs.error
-                        else -> cs.outline
-                    }
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(diet))
-                    Text(item.category, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    Text("•", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    Text(
-                        if (soldOut) "Sold out" else "${item.stock} left",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (soldOut) cs.error else cs.muted
-                    )
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(cs.success))
+                    Text(item.category, fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    Text("•", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    MetaText(if (soldOut) "Sold out" else "${item.stock} left")
                 }
                 if (item.desc.isNotBlank()) {
                     Text(item.desc, style = MaterialTheme.typography.bodySmall, color = cs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(formatRupees(item.price, true), style = PriceStyle, color = cs.primary, modifier = Modifier.padding(top = 2.dp))
+                Price(formatRupees(item.price, true), Modifier.padding(top = 2.dp))
             }
-            Spacer(Modifier.width(14.dp))
             when {
                 soldOut -> Unit
                 qty > 0 -> QtyStepper(qty, onDelta)
-                else -> Button(onClick = onAdd, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.height(36.dp)) { Text("Add") }
+                else -> BlueButton("Add", onAdd, size = BtnSize.Compact)
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CartSheet(state: CanteenUiState, viewModel: CanteenViewModel, subtotal: Double, onClose: () -> Unit) {
     var method by remember { mutableStateOf("Stripe") }
     val gst = subtotal * GST
     val total = subtotal + gst
+    val cs = MaterialTheme.colorScheme
 
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Your order", style = MaterialTheme.typography.titleLarge)
+    AppSheet(onDismiss = onClose, header = { Text("Your Tray", style = MaterialTheme.typography.titleMedium) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.cart.forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, style = MaterialTheme.typography.titleSmall)
-                        Text("${formatRupees(c.price)} each", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        MetaText("${formatRupees(c.price, true)} each")
                     }
                     QtyStepper(c.qty) { viewModel.updateCartQty(c.id, it) }
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = cs.outlineVariant)
             TotalRow("Subtotal", formatRupees(subtotal, true))
             TotalRow("GST (5%)", formatRupees(gst, true))
             TotalRow("Total", formatRupees(total, true), emphasize = true)
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-
-            Text("Payment", style = MaterialTheme.typography.titleSmall)
+            HorizontalDivider(color = cs.outlineVariant)
             listOf(
                 Triple("Stripe", "Card", "Visa, Mastercard, RuPay, Amex"),
                 Triple("UPI", "Campus UPI", "GPay, PhonePe, Paytm"),
                 Triple("Cash", "Cash on pickup", "Pay at the counter")
             ).forEach { (id, title, desc) ->
+                val sel = method == id
+                val shape = RoundedCornerShape(14.dp)
                 Row(
-                    Modifier.fillMaxWidth().clickable { method = id }.padding(vertical = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(if (sel) cs.primaryContainer else cs.surfaceContainerHigh)
+                        .border(1.dp, if (sel) cs.primary else cs.outlineVariant, shape)
+                        .clickable(role = Role.RadioButton) { method = id }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = method == id, onClick = { method = id })
-                    Column {
-                        Text(title, style = MaterialTheme.typography.bodyLarge)
-                        Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        MetaText(desc)
                     }
+                    Icon(if (sel) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked, contentDescription = null, tint = cs.primaryBright)
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             if (method == "Stripe") {
                 StripeCardPaymentForm(
                     amount = total,
@@ -352,11 +360,12 @@ private fun CartSheet(state: CanteenUiState, viewModel: CanteenViewModel, subtot
                     viewModel.placeOrder(paymentMethod = "Stripe", stripePaymentId = result.paymentId)
                 }
             } else {
-                Button(
-                    onClick = { viewModel.placeOrder(paymentMethod = method, stripePaymentId = "", onSuccessCloseBill = onClose) },
-                    enabled = !state.isActionBusy,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) { Text(if (state.isActionBusy) "Placing order…" else "Place order · ${formatRupees(total, true)}") }
+                BlueButton(
+                    if (state.isActionBusy) "Placing order…" else "Place Order • ${formatRupees(total, true)}",
+                    { viewModel.placeOrder(paymentMethod = method, stripePaymentId = "", onSuccessCloseBill = onClose) },
+                    size = BtnSize.Full,
+                    enabled = !state.isActionBusy
+                )
             }
         }
     }
@@ -404,7 +413,6 @@ private fun ReceiptDialog(receipt: CanteenOrder, onClose: () -> Unit) {
 
 // ---------- Admin ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminView(state: CanteenUiState, viewModel: CanteenViewModel) {
     var tab by remember { mutableIntStateOf(0) }
@@ -476,25 +484,20 @@ private fun OrdersTab(state: CanteenUiState, viewModel: CanteenViewModel) {
         item {
             AppCard {
                 Text("Verify order", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = {
+                BlueButton(
+                    "Scan QR",
+                    {
                         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
                         GmsBarcodeScanning.getClient(context, options).startScan()
                             .addOnSuccessListener { b -> b.rawValue?.trim()?.takeIf { it.isNotBlank() }?.let(verify) }
                             .addOnFailureListener { e -> viewModel.setScanError("Scanner: ${e.localizedMessage ?: "Camera scan failed"}") }
                     },
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan QR")
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                    size = BtnSize.Full,
+                    icon = Icons.Default.QrCodeScanner
+                )
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppTextField(value = code, onValueChange = { code = it }, label = "Or enter order ID", modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    FilledTonalButton(onClick = { viewModel.verifyAndClaimOrder(code) }) { Text("Verify") }
+                    BlueButton("Verify", { viewModel.verifyAndClaimOrder(code) }, Modifier.padding(bottom = 4.dp), completed = true)
                 }
                 ScanResultView(state.scanResult) { viewModel.resetScanResult(); code = "" }
             }
@@ -512,12 +515,9 @@ private fun OrdersTab(state: CanteenUiState, viewModel: CanteenViewModel) {
                 }
                 Text(order.summary(), style = MaterialTheme.typography.bodyMedium)
                 Text("${order.userName} · ${formatRupees(order.totalAmount, true)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!ready) {
-                        Button(onClick = { viewModel.updateOrderStatus(order.docId, "ready") }, modifier = Modifier.weight(1f)) { Text("Mark ready") }
-                    }
-                    OutlinedButton(onClick = { verify(order.orderId) }, modifier = Modifier.weight(1f)) { Text("Hand over") }
+                    if (!ready) BlueButton("Mark ready", { viewModel.updateOrderStatus(order.docId, "ready") }, Modifier.weight(1f))
+                    BlueButton("Hand over", { verify(order.orderId) }, Modifier.weight(1f), completed = true)
                 }
             }
         }
@@ -527,7 +527,6 @@ private fun OrdersTab(state: CanteenUiState, viewModel: CanteenViewModel) {
 @Composable
 private fun ScanResultView(result: ScanResultState, onReset: () -> Unit) {
     if (result is ScanResultState.Idle) return
-    Spacer(Modifier.height(12.dp))
     when (result) {
         ScanResultState.Checking -> Text("Checking…", style = MaterialTheme.typography.bodyMedium)
         is ScanResultState.Invalid -> MessageBanner("Invalid order ID: ${result.orderId}", onDismiss = onReset)
@@ -567,7 +566,6 @@ private fun SalesTab(completed: List<CanteenOrder>) {
         item {
             AppCard {
                 Text("Top sellers", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
                 if (top.isEmpty()) {
                     Text("No completed sales yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

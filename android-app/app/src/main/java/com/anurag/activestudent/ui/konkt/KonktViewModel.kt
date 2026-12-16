@@ -275,10 +275,6 @@ class KonktViewModel : ViewModel() {
             _uiState.update { it.copy(errorMessage = "Please enter a role title.") }
             return
         }
-        if (description.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Please enter a description for the role or session.") }
-            return
-        }
 
         val skills = requiredSkillsStr
             .split(",", ";", "\n")
@@ -317,7 +313,7 @@ class KonktViewModel : ViewModel() {
                     _uiState.update {
                         it.copy(
                             isPublishing = false,
-                            successMessage = "Post successfully published to KONKT Feed!",
+                            successMessage = "Published opening to General Feed",
                             selectedSection = 0 // Switch to General Feed to view the post
                         )
                     }
@@ -383,7 +379,7 @@ class KonktViewModel : ViewModel() {
             .addOnSuccessListener {
                 _uiState.update {
                     it.copy(
-                        successMessage = "Interest submitted! The student poster can now review your profile.",
+                        successMessage = "Enrolled & requested \"${_uiState.value.posts.find { p -> p.id == postId }?.roleTitle.orEmpty()}\"",
                         selectedPostForDetail = null
                     )
                 }
@@ -431,7 +427,7 @@ class KonktViewModel : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isSubmittingRequest = false,
-                        successMessage = "Request sent to ${alumni.name}! They will contact you via campus email.",
+                        successMessage = "Mentorship request sent to ${alumni.name}",
                         selectedAlumniForRequest = null
                     )
                 }

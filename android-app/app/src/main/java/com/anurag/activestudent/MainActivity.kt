@@ -1,6 +1,5 @@
 package com.anurag.activestudent
 
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,8 +12,21 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.anurag.activestudent.ui.theme.navBorder
+import com.anurag.activestudent.ui.theme.primaryBright
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -63,6 +75,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -95,7 +108,7 @@ class MainActivity : ComponentActivity() {
             }
             // Status/nav bar icons follow the app's theme, not only the phone's.
             LaunchedEffect(dark) {
-                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(style, style)
             }
             ActiveStudentTheme(dark) {
@@ -184,48 +197,59 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
 
             Scaffold(
                 contentWindowInsets = WindowInsets(0),
-                bottomBar = {
-                    val cs = MaterialTheme.colorScheme
-                    Column {
-                        HorizontalDivider(color = cs.outlineVariant)
-                        NavigationBar(containerColor = cs.surfaceContainerLow, tonalElevation = 0.dp) {
-                            tabs.forEach { tab ->
-                                val isSelected = tab.id == selected
-                                NavigationBarItem(
-                                    selected = isSelected,
-                                    onClick = { selected = tab.id },
-                                    icon = { Icon(if (isSelected) tab.selected else tab.unselected, contentDescription = null) },
-                                    label = {
-                                        Text(
-                                            tab.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            letterSpacing = 0.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = cs.onPrimaryContainer,
-                                        selectedTextColor = cs.onPrimaryContainer,
-                                        indicatorColor = cs.primaryContainer,
-                                        unselectedIconColor = cs.onSurface,
-                                        unselectedTextColor = cs.onSurfaceVariant
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
+                bottomBar = { AppNavBar(tabs, selected) { selected = it } }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when {
                         selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync)
-                        selected == 1 -> VotingScreen(votingVm.uiState.collectAsState().value, votingVm)
+                        selected == 1 -> VotingScreen(votingVm.uiState.collectAsState().value, votingVm, user.rollNo)
                         selected == 2 -> TracurrencyScreen(tracurrencyVm.uiState.collectAsState().value, tracurrencyVm)
                         selected == 3 -> CanteenScreen(canteenVm.uiState.collectAsState().value, canteenVm)
                         else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 80dp docked bar: #0D0D0D, #222 top border, 56x32 pill, bright-blue active item. */
+@Composable
+private fun AppNavBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.background(cs.surfaceContainerLow).navigationBarsPadding()) {
+        HorizontalDivider(color = cs.navBorder)
+        Row(Modifier.fillMaxWidth().height(79.dp).padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {
+            tabs.forEach { tab ->
+                val on = tab.id == selected
+                val source = remember { MutableInteractionSource() }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(tab.id) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                ) {
+                    Box(
+                        Modifier
+                            .size(56.dp, 32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (on) cs.primaryContainer else Color.Transparent)
+                            .indication(source, ripple()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(if (on) tab.selected else tab.unselected, contentDescription = null, tint = if (on) cs.primaryBright else cs.onSurface)
+                    }
+                    Text(
+                        tab.label,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (on) cs.primaryBright else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

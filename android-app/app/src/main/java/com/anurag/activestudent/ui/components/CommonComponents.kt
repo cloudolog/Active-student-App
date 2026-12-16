@@ -1,9 +1,13 @@
 package com.anurag.activestudent.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,21 +18,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,58 +50,73 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.anurag.activestudent.ui.theme.MetricLabelStyle
 import com.anurag.activestudent.ui.theme.muted
 import com.anurag.activestudent.ui.theme.success
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.ui.text.font.FontWeight
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+const val UpToDateMessage = "All campus ledgers & feeds are up to date"
+
+/** Mockup snackbar lifetime: 2.6s, no dismiss button. */
+suspend fun SnackbarHostState.flash(message: String, millis: Long = 2600) {
+    withTimeoutOrNull(millis) { showSnackbar(message, duration = SnackbarDuration.Indefinite) }
+}
 
 /**
- * Standard screen frame: top app bar + snackbar for the screen's error/success messages.
- * Content is a Column so screens can stack tabs/lists under the bar.
+ * Screen frame: 64dp left-aligned title/subtitle bar with one 44dp action icon, plus the 8dp inverse snackbar.
+ * [actionIcon] defaults to an "up to date" snackbar when [onAction] is null.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(
     title: String,
@@ -96,77 +125,168 @@ fun AppScaffold(
     error: String? = null,
     success: String? = null,
     onClearMessages: () -> Unit = {},
+    actionIcon: ImageVector? = null,
+    actionLabel: String = "Status",
+    onAction: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val message = error ?: success
     LaunchedEffect(message) {
         if (message != null) {
-            snackbar.showSnackbar(
-                message,
-                withDismissAction = true,
-                duration = if (error != null) SnackbarDuration.Long else SnackbarDuration.Short
-            )
+            snackbar.flash(message, if (error != null) 4000 else 2600)
             onClearMessages()
         }
     }
+    val cs = MaterialTheme.colorScheme
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle != null) {
-                            Text(
-                                subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .statusBarsPadding()
+                    .heightIn(min = 64.dp)
+                    .padding(start = if (onBack != null) 8.dp else 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) HeaderIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            subtitle,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
+                }
+                actions()
+                if (actionIcon != null) {
+                    HeaderIconButton(actionIcon, actionLabel) {
+                        onAction?.invoke() ?: scope.launch { snackbar.flash(UpToDateMessage) }
                     }
-                },
-                actions = actions
-            )
+                }
+            }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            SnackbarHost(snackbar) {
+                Snackbar(shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(it.visuals.message, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        },
         floatingActionButton = floatingActionButton,
+        containerColor = cs.surface,
         contentWindowInsets = WindowInsets(0)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), content = content)
     }
 }
 
-/** Default list padding/spacing used by every screen. */
-val ListPadding = PaddingValues(16.dp)
-val ListSpacing = Arrangement.spacedBy(12.dp)
+/** 44dp round icon button in onSurfaceVariant (app bar, sheet close). */
+@Composable
+fun HeaderIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
+/** Viewport: 14/16/28 padding, 14dp gap. */
+val ListPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 28.dp)
+val ListSpacing = Arrangement.spacedBy(14.dp)
+
+/** #121212 card, 1dp #2A2A2A border, 16dp radius, 16dp padding, 12dp gap. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    gap: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val inner: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(16.dp), content = content) }
-    // Flat filled container + 1dp hairline border.
+    val inner: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+    }
     val colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val shape = MaterialTheme.shapes.medium
     if (onClick != null) {
-        OutlinedCard(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
+        OutlinedCard(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border, content = inner)
     } else {
-        OutlinedCard(modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
+        OutlinedCard(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border, content = inner)
     }
 }
 
+/** Bordered #141414 text box shared by the search pill and form inputs. */
+@Composable
+private fun BoxField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    shape: Shape,
+    textSize: TextUnit,
+    contentPadding: PaddingValues,
+    minHeight: Dp,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val cs = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        singleLine = singleLine,
+        minLines = minLines,
+        textStyle = TextStyle(fontSize = textSize, color = cs.onSurface),
+        cursorBrush = SolidColor(cs.primary),
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        decorationBox = { inner ->
+            Row(
+                Modifier
+                    .heightIn(min = minHeight)
+                    .clip(shape)
+                    .background(cs.surfaceContainerHigh)
+                    .border(1.dp, if (focused) cs.primary else cs.outlineVariant, shape)
+                    .padding(contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                leading?.invoke()
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(placeholder, fontSize = textSize, color = cs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    inner()
+                }
+                trailing?.invoke()
+            }
+        }
+    )
+}
+
+/** Label (12sp/500) above a 48dp, 12dp-radius input. */
 @Composable
 fun AppTextField(
     value: String,
@@ -180,46 +300,43 @@ fun AppTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     trailingIcon: (@Composable () -> Unit)? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
-        singleLine = singleLine,
-        minLines = minLines,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        trailingIcon = trailingIcon,
-        shape = MaterialTheme.shapes.small,
-        colors = fieldColors(),
-        modifier = modifier.fillMaxWidth()
-    )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(label)
+        BoxField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            shape = RoundedCornerShape(12.dp),
+            textSize = 14.sp,
+            contentPadding = PaddingValues(start = 14.dp, end = if (trailingIcon != null) 4.dp else 14.dp, top = if (singleLine) 0.dp else 12.dp, bottom = if (singleLine) 0.dp else 12.dp),
+            minHeight = 48.dp,
+            singleLine = singleLine,
+            minLines = minLines,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            trailing = trailingIcon
+        )
+    }
 }
 
 @Composable
-private fun fieldColors() = with(MaterialTheme.colorScheme) {
-    OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = surfaceContainerHigh,
-        unfocusedContainerColor = surfaceContainerHigh,
-        unfocusedBorderColor = outlineVariant
-    )
+fun FieldLabel(text: String) {
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** 56dp pill search bar. */
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    OutlinedTextField(
+    BoxField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-        trailingIcon = if (value.isEmpty()) null else ({
-            IconButton(onClick = { onValueChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear") }
-        }),
-        singleLine = true,
+        placeholder = placeholder,
         shape = CircleShape,
-        colors = fieldColors(),
-        modifier = modifier.fillMaxWidth()
+        textSize = 15.sp,
+        contentPadding = PaddingValues(start = 18.dp, end = 12.dp),
+        minHeight = 56.dp,
+        modifier = modifier,
+        leading = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
     )
 }
 
@@ -228,19 +345,28 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 fun InfoBanner(icon: ImageVector, title: String, description: String) {
     AppCard {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
-            }
+            MonoIconBox(icon, size = 40.dp, radius = 12.dp, iconSize = 24.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(description, style = MaterialTheme.typography.bodyMedium, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** Bordered #1E1E1E tile holding a single icon (banner icon, avatars). */
+@Composable
+fun MonoIconBox(icon: ImageVector = Icons.Default.Person, size: Dp = 40.dp, radius: Dp = 12.dp, iconSize: Dp = 20.dp) {
+    val shape = RoundedCornerShape(radius)
+    Box(
+        Modifier
+            .size(size)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -262,83 +388,228 @@ fun StatusDot(status: DotStatus, modifier: Modifier = Modifier, size: Dp = 10.dp
     Box(modifier.size(size).clip(CircleShape).background(status.color()))
 }
 
-/** Legend explaining the three dot colours; [done] is the per-screen word for blue (Paid, Submitted…). */
+/** Legend explaining the three dot colours. */
 @Composable
 fun DotLegend(urgent: String = "1 day left", open: String = "Time left", done: String = "Paid") {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf(DotStatus.Urgent to urgent, DotStatus.Open to open, DotStatus.Done to done).forEach { (s, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatusDot(s, size = 8.dp)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        listOf(DotStatus.Urgent to urgent, DotStatus.Open to open, DotStatus.Done to done).forEach { (s, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusDot(s, size = 8.dp)
+                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
     }
 }
 
-/** Small bordered tag (skills, tokens). */
+/** 26dp skill tag. */
 @Composable
-fun Tag(text: String, emphasized: Boolean = false) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        contentColor = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+fun Tag(text: String) {
+    val shape = RoundedCornerShape(13.dp)
+    Box(
+        Modifier
+            .height(26.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            style = if (emphasized) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
-/** Card header: bold title left, status dot right. */
+/** 24dp "TOKEN PK-42" pill. */
+@Composable
+fun PickupToken(text: String) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .height(24.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+    }
+}
+
+/** Card header: content left, status dot right (top-aligned with 6dp offset, or centred). */
+@Composable
+fun CardTop(status: DotStatus?, centered: Boolean = false, gap: Dp = 12.dp, content: @Composable RowScope.() -> Unit) {
+    val align = if (centered) Alignment.CenterVertically else Alignment.Top
+    Row(Modifier.fillMaxWidth(), verticalAlignment = align, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.weight(1f), verticalAlignment = align, horizontalArrangement = Arrangement.spacedBy(gap), content = content)
+        if (status != null) StatusDot(status, if (centered) Modifier else Modifier.padding(top = 6.dp))
+    }
+}
+
 @Composable
 fun CardTitleRow(title: String, status: DotStatus?, leading: (@Composable () -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    CardTop(status) {
         leading?.invoke()
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        if (status != null) StatusDot(status, Modifier.padding(top = 6.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }
 
-/** "Done" state for a primary action: tonal blue with a blue outline ("Enrolled ✓", "Submitted ✓"). */
+/** Meta text left, action right, bottom-aligned. */
 @Composable
-fun DoneButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    ) { Text(text) }
+fun CardBottom(left: @Composable ColumnScope.() -> Unit, right: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp), content = left)
+        right()
+    }
 }
 
-/** Primary tabs with muted unselected labels. */
+@Composable
+fun MetaText(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.muted, modifier = modifier)
+}
+
+enum class BtnSize { Normal, Full, Compact }
+
+/** Flat #0A84FF pill. [completed] = tonal blue with blue outline ("Enrolled ✓"). */
+@Composable
+fun BlueButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: BtnSize = BtnSize.Normal,
+    completed: Boolean = false,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    val cs = MaterialTheme.colorScheme
+    val height = when (size) { BtnSize.Normal -> 40.dp; BtnSize.Full -> 44.dp; BtnSize.Compact -> 36.dp }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Button(
+            onClick = onClick,
+            modifier = modifier.height(height).then(if (size == BtnSize.Full) Modifier.fillMaxWidth() else Modifier),
+            enabled = enabled,
+            shape = CircleShape,
+            colors = if (completed) {
+                ButtonDefaults.buttonColors(containerColor = cs.primaryContainer, contentColor = cs.onPrimaryContainer)
+            } else {
+                ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)
+            },
+            border = if (completed) BorderStroke(1.dp, cs.primary) else null,
+            contentPadding = PaddingValues(horizontal = if (size == BtnSize.Compact) 16.dp else 18.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text,
+                fontSize = if (size == BtnSize.Compact) 13.sp else 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.1.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** 48x28 switch. Pass null [onCheckedChange] when the parent row is toggleable. */
+@Composable
+fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    val cs = MaterialTheme.colorScheme
+    val x by animateDpAsState(if (checked) 20.dp else 0.dp, label = "thumb")
+    Box(
+        Modifier
+            .size(48.dp, 28.dp)
+            .clip(CircleShape)
+            .background(if (checked) cs.primary else cs.surfaceContainerHighest)
+            .border(1.dp, if (checked) cs.primary else cs.outline, CircleShape)
+            .then(if (onCheckedChange != null) Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange) else Modifier)
+            .padding(4.dp)
+    ) {
+        Box(Modifier.offset(x = x).size(20.dp).clip(CircleShape).background(if (checked) cs.onPrimary else cs.onSurfaceVariant))
+    }
+}
+
+/** Label + value header over an 8dp bar; [leading] = winner (blue fill, bold label). */
+@Composable
+fun TallyRow(label: String, value: String, fraction: Float, leading: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                fontSize = 12.sp,
+                fontWeight = if (leading) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (leading) cs.onSurface else cs.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Text(value, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant)
+        }
+        val shape = RoundedCornerShape(4.dp)
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(shape).background(cs.surfaceContainerHighest)) {
+            Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(shape).background(if (leading) cs.primary else cs.outline))
+        }
+    }
+}
+
+/** Modal sheet: 28dp top radius, 32x4 handle, header row + close button, 20dp side padding. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSheet(
+    onDismiss: () -> Unit,
+    header: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = 0.72f),
+        dragHandle = {
+            Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(cs.outline))
+        }
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), content = header)
+                HeaderIconButton(Icons.Default.Close, "Close", onDismiss)
+            }
+            content()
+        }
+    }
+}
+
+/** 48dp tabs, 13sp, 3dp rounded-top indicator, hairline divider. */
 @Composable
 fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     PrimaryTabRow(
         selectedTabIndex = selected,
+        containerColor = MaterialTheme.colorScheme.surface,
         divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
     ) {
         labels.forEachIndexed { i, label ->
             Tab(
                 selected = selected == i,
                 onClick = { onSelect(i) },
+                modifier = Modifier.height(48.dp),
                 text = {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
                         fontWeight = if (selected == i) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -351,54 +622,43 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/**
- * Single-select horizontal chip row.
- * [bleed] lets the row scroll under the parent's horizontal padding (use ListPadding's 16.dp in lists).
- */
+/** 36dp filter chip: #1E1E1E with hairline border, or solid blue when selected. */
+@Composable
+fun AppChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(if (selected) cs.primary else cs.surfaceContainerHighest)
+            .border(1.dp, if (selected) cs.primary else cs.outlineVariant, CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        leading?.invoke()
+        Text(
+            text,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.onPrimary else cs.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/** Single-select horizontal chip row (8dp gap, scrolls inside the parent padding). */
 @Composable
 fun ChoiceChips(
     options: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    bleed: Dp = 0.dp,
     label: (String) -> String = { it }
 ) {
-    Row(
-        modifier = modifier
-            .layout { measurable, constraints ->
-                val extra = bleed.roundToPx() * 2
-                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-            }
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = bleed),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        val cs = MaterialTheme.colorScheme
-        options.forEach { option ->
-            val isSelected = option == selected
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option), style = MaterialTheme.typography.labelMedium, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = cs.surfaceContainerHighest,
-                    labelColor = cs.onSurface,
-                    selectedContainerColor = cs.primary,
-                    selectedLabelColor = cs.onPrimary
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = cs.outlineVariant,
-                    selectedBorderColor = cs.primary,
-                    selectedBorderWidth = 1.dp
-                ),
-                modifier = Modifier.height(36.dp)
-            )
-        }
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option -> AppChip(label(option), option == selected, { onSelect(option) }) }
     }
 }
 
@@ -465,27 +725,18 @@ fun EmptyState(
     action: (@Composable () -> Unit)? = null
 ) {
     AppCard(modifier) {
-      Column(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-      ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (body != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            if (body != null) {
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+            action?.invoke()
         }
-        if (action != null) {
-            Spacer(Modifier.height(16.dp))
-            action()
-        }
-      }
     }
 }
 

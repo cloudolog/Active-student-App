@@ -1,5 +1,8 @@
 package com.anurag.activestudent.ui.voting
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,31 +10,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,39 +41,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anurag.activestudent.data.Candidate
 import com.anurag.activestudent.data.ElectionRoom
-import com.anurag.activestudent.data.UserVote
 import com.anurag.activestudent.data.formatShortDate
 import com.anurag.activestudent.ui.components.AppCard
 import com.anurag.activestudent.ui.components.AppScaffold
+import com.anurag.activestudent.ui.components.AppSheet
+import com.anurag.activestudent.ui.components.AppSwitch
 import com.anurag.activestudent.ui.components.AppTabs
 import com.anurag.activestudent.ui.components.AppTextField
 import com.anurag.activestudent.ui.components.AvatarOrImage
+import com.anurag.activestudent.ui.components.BlueButton
+import com.anurag.activestudent.ui.components.BtnSize
+import com.anurag.activestudent.ui.components.CardBottom
+import com.anurag.activestudent.ui.components.CardTitleRow
 import com.anurag.activestudent.ui.components.ConfirmDialog
+import com.anurag.activestudent.ui.components.DotLegend
+import com.anurag.activestudent.ui.components.DotStatus
 import com.anurag.activestudent.ui.components.EmptyState
+import com.anurag.activestudent.ui.components.InfoBanner
 import com.anurag.activestudent.ui.components.ListPadding
 import com.anurag.activestudent.ui.components.ListSpacing
 import com.anurag.activestudent.ui.components.LoadingBox
+import com.anurag.activestudent.ui.components.MetaText
 import com.anurag.activestudent.ui.components.Metric
-import com.anurag.activestudent.ui.components.StatusPill
+import com.anurag.activestudent.ui.components.TallyRow
+import com.anurag.activestudent.ui.theme.primaryBright
 import com.anurag.activestudent.ui.theme.success
-import com.anurag.activestudent.ui.theme.muted
-import com.anurag.activestudent.ui.components.CardTitleRow
-import com.anurag.activestudent.ui.components.DotLegend
-import com.anurag.activestudent.ui.components.DotStatus
-import com.anurag.activestudent.ui.components.InfoBanner
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Composable
@@ -85,24 +89,34 @@ private fun statusColor(status: String): Color = when (status) {
 
 private fun statusLabel(status: String) = status.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Admins type end times as "2026-11-15 17:00"; null when blank or unparseable. */
+private fun ElectionRoom.endMillis(): Long? =
+    endTime.trim().takeIf { it.isNotEmpty() }?.let { runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(it)?.time }.getOrNull() }
+
+private fun ElectionRoom.daysLeft(): Int? = endMillis()?.let { ceil((it - System.currentTimeMillis()) / 86_400_000.0).toInt() }
+
+private fun count(n: Int) = NumberFormat.getIntegerInstance(Locale("en", "IN")).format(n)
+
 @Composable
-fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
+fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel, roll: String) {
     var unlockRoom by remember { mutableStateOf<ElectionRoom?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     val room = state.selectedRoom
+    val adminRoom = room?.takeIf { state.isAdmin }
 
     AppScaffold(
-        title = room?.title ?: "Campus Poll & Quiz",
+        title = adminRoom?.title ?: "Campus Poll & Quiz",
         subtitle = when {
-            room != null -> null
+            adminRoom != null -> null
             state.isAdmin -> "Admin • Manage election rooms"
             else -> "Transparent digital polls & quizzes"
         },
-        onBack = room?.let { { viewModel.exitRoom() } },
+        onBack = adminRoom?.let { { viewModel.exitRoom() } },
         error = state.errorMessage,
         success = state.successMessage,
         onClearMessages = viewModel::clearMessages,
+        actionIcon = if (adminRoom == null) Icons.Outlined.VerifiedUser else null,
+        actionLabel = "Verification status",
         floatingActionButton = {
             if (state.isAdmin && room == null) {
                 ExtendedFloatingActionButton(
@@ -113,58 +127,70 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
             }
         }
     ) {
-        when {
-            room == null -> {
-                if (!state.isAdmin) {
-                    AppTabs(listOf("Active Polls & Quizzes", "Past Results"), state.selectedTab, viewModel::setTab)
+        if (adminRoom != null) {
+            AdminRoomView(adminRoom, state.candidates, state.isActionBusy, viewModel)
+            return@AppScaffold
+        }
+        if (!state.isAdmin) {
+            AppTabs(listOf("Active Polls & Quizzes", "Past Results"), state.selectedTab, viewModel::setTab)
+        }
+        val past = !state.isAdmin && state.selectedTab == 1
+        val rooms = when {
+            state.isAdmin -> state.allRooms
+            past -> state.allRooms.filter { it.status == "ended" }
+            else -> state.allRooms.filter { it.status == "active" }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = ListPadding,
+            verticalArrangement = if (past) Arrangement.spacedBy(12.dp) else ListSpacing
+        ) {
+            if (!past) {
+                item {
+                    InfoBanner(
+                        Icons.Default.HowToVote,
+                        "Participate & Make Your Voice Heard",
+                        "Encrypted elections, candidate manifests, and real-time result tallies."
+                    )
                 }
-                val rooms = when {
-                    state.isAdmin -> state.allRooms
-                    state.selectedTab == 0 -> state.allRooms.filter { it.status == "active" }
-                    else -> state.allRooms.filter { it.status == "ended" }
+                item { DotLegend(done = "Submitted") }
+            }
+            when {
+                state.isLoading -> item { LoadingBox("Loading polls…") }
+                rooms.isEmpty() -> item {
+                    EmptyState(
+                        Icons.Default.HowToVote,
+                        when {
+                            state.isAdmin -> "No rooms yet"
+                            past -> "No past results"
+                            else -> "No active polls"
+                        },
+                        if (state.isAdmin) "Tap New room to create one." else "Check back when a poll opens."
+                    )
                 }
-                LazyColumn(contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-                    if (state.selectedTab == 0 || state.isAdmin) item {
-                        InfoBanner(
-                            Icons.Default.HowToVote,
-                            "Participate & Make Your Voice Heard",
-                            "Encrypted elections, candidate manifests, and real-time result tallies."
-                        )
-                    }
-                    item { DotLegend(urgent = "Not started", open = "Live", done = "Closed") }
-                    when {
-                    state.isLoading -> item { LoadingBox("Loading polls…") }
-                    rooms.isEmpty() -> item {
-                        EmptyState(
-                            Icons.Default.HowToVote,
-                            when {
-                                state.isAdmin -> "No rooms yet"
-                                state.selectedTab == 0 -> "No active polls"
-                                else -> "No past results"
-                            },
-                            if (state.isAdmin) "Tap New room to create one." else "Check back when a poll opens."
-                        )
-                    }
-                    else -> items(rooms, key = { it.id }) { r ->
-                            RoomCard(
-                                room = r,
-                                isAdmin = state.isAdmin,
-                                onOpen = {
-                                    if (!state.isAdmin && r.status == "active" && r.roomType == "private") unlockRoom = r
-                                    else viewModel.openRoom(r)
-                                },
-                                onDelete = { viewModel.deleteElectionRoom(r.id) }
-                            )
-                        }
-                    }
+                past -> items(rooms, key = { it.id }) { TallyCard(it, state.tallies[it.id].orEmpty()) }
+                else -> items(rooms, key = { it.id }) { r ->
+                    RoomCard(
+                        room = r,
+                        isAdmin = state.isAdmin,
+                        voted = r.id in state.votedRoomIds,
+                        onOpen = {
+                            if (!state.isAdmin && r.roomType == "private") unlockRoom = r
+                            else viewModel.openRoom(r)
+                        },
+                        onDelete = { viewModel.deleteElectionRoom(r.id) }
+                    )
                 }
             }
-            state.isAdmin -> AdminRoomView(room, state.candidates, state.isActionBusy, viewModel)
-            room.status == "ended" -> ResultsView(state.candidates)
-            else -> BallotView(room, state.candidates, state.userVote, state.isActionBusy) { viewModel.castVote(it, room.id) }
         }
     }
 
+    if (!state.isAdmin && room != null) {
+        BallotSheet(room, state.candidates, roll, state.isActionBusy, onDismiss = viewModel::exitRoom) { c ->
+            viewModel.castVote(c, room.id)
+            viewModel.exitRoom()
+        }
+    }
     unlockRoom?.let { target ->
         UnlockDialog(target, onDismiss = { unlockRoom = null }) { unlockRoom = null; viewModel.openRoom(target) }
     }
@@ -177,53 +203,58 @@ fun VotingScreen(state: VotingUiState, viewModel: VotingViewModel) {
 }
 
 @Composable
-private fun RoomCard(room: ElectionRoom, isAdmin: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun RoomCard(room: ElectionRoom, isAdmin: Boolean, voted: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val isPrivate = room.roomType == "private"
-    val dot = when (room.status) {
-        "active" -> DotStatus.Open
-        "ended" -> DotStatus.Done
-        else -> DotStatus.Urgent
+    val days = room.daysLeft()
+    val dot = when {
+        voted -> DotStatus.Done
+        room.status != "active" -> DotStatus.Closed
+        days != null && days <= 1 -> DotStatus.Urgent
+        else -> DotStatus.Open
     }
-    AppCard(onClick = onOpen) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CardTitleRow(room.title, dot) {
-                Icon(
-                    if (isPrivate) Icons.Default.Lock else Icons.Default.Language,
-                    contentDescription = if (isPrivate) "Private" else "Public",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 1.dp).size(22.dp)
-                )
-            }
-            Text(
-                room.noticeMessage.ifBlank { if (isPrivate) "Private room • secret key required." else "Open to all students." },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+    val due = when {
+        room.status != "active" -> statusLabel(room.status)
+        days == null -> "Live"
+        days <= 1 -> "Due in 1 day"
+        else -> "$days days left"
+    }
+    AppCard {
+        CardTitleRow(room.title, dot) {
+            Icon(
+                if (isPrivate) Icons.Default.Lock else Icons.Default.Language,
+                contentDescription = if (isPrivate) "Private" else "Public",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp).size(22.dp)
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    listOfNotNull(statusLabel(room.status), room.createdAtMillis.takeIf { it > 0 }?.let { "Created: ${formatShortDate(it)}" }).joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.muted,
-                    modifier = Modifier.weight(1f)
+        }
+        Text(
+            room.noticeMessage.ifBlank { if (isPrivate) "Private room • secret key required." else "Open to all students." },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        CardBottom(
+            left = {
+                MetaText(
+                    if (voted) "Submitted • Verified on Campus Ledger"
+                    else listOfNotNull(due, room.createdAtMillis.takeIf { it > 0 }?.let { "Created: ${formatShortDate(it)}" }).joinToString(" • ")
                 )
-                if (isAdmin) {
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete room", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            right = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isAdmin) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete room", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    when {
+                        isAdmin -> BlueButton("Manage", onOpen)
+                        voted -> BlueButton("Submitted ✓", {}, completed = true)
+                        else -> BlueButton(if (isPrivate) "Unlock & Vote" else "Enter Ballot", onOpen)
                     }
                 }
-                Button(onClick = onOpen) {
-                    Text(
-                        when {
-                            isAdmin -> "Manage"
-                            room.status == "ended" -> "View results"
-                            isPrivate -> "Unlock & Vote"
-                            else -> "Enter Ballot"
-                        }
-                    )
-                }
             }
-        }
+        )
     }
     if (confirmDelete) {
         ConfirmDialog(
@@ -238,114 +269,73 @@ private fun RoomCard(room: ElectionRoom, isAdmin: Boolean, onOpen: () -> Unit, o
 }
 
 @Composable
-private fun BallotView(
+private fun BallotSheet(
     room: ElectionRoom,
     candidates: List<Candidate>,
-    userVote: UserVote?,
+    roll: String,
     isBusy: Boolean,
+    onDismiss: () -> Unit,
     onVote: (Candidate) -> Unit
 ) {
-    // Select, then "Confirm & Cast Ballot": the two steps are the confirmation (votes can't be changed).
-    var selected by remember(room.id) { mutableStateOf<Candidate?>(null) }
+    var picked by remember(room.id) { mutableStateOf<String?>(null) }
+    val selected = candidates.find { it.id == picked } ?: candidates.firstOrNull()
     val cs = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text(
-                room.noticeMessage.ifBlank { "Select one candidate to cast your anonymous ballot." },
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant
-            )
+    AppSheet(onDismiss = onDismiss, header = { Text(room.title, style = MaterialTheme.typography.titleMedium) }) {
+        Text(
+            "Select one candidate to cast your encrypted ballot as ${roll.ifBlank { "your student ID" }}.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 14.dp)
+        )
+        if (candidates.isEmpty()) {
+            MetaText("No candidates yet.", Modifier.padding(bottom = 10.dp))
         }
-        when {
-            userVote != null -> item {
-                AppCard {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = cs.primary, modifier = Modifier.size(40.dp))
-                        Text("Submitted ✓", style = MaterialTheme.typography.titleMedium)
-                        Text("You voted for ${userVote.candidateName}.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                    }
+        candidates.forEach { c ->
+            val isSel = c.id == selected?.id
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .padding(bottom = 10.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(if (isSel) cs.primaryContainer else cs.surfaceContainerHigh)
+                    .border(1.dp, if (isSel) cs.primary else cs.outlineVariant, shape)
+                    .clickable(role = Role.RadioButton) { picked = c.id }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    MetaText(listOfNotNull(c.position.takeIf(String::isNotBlank), c.motto.takeIf(String::isNotBlank)?.let { "Manifest: $it" }).joinToString(" • "))
                 }
-            }
-            candidates.isEmpty() -> item { EmptyState(Icons.Default.HowToVote, "No candidates yet") }
-            else -> {
-                items(candidates, key = { it.id }) { c ->
-                    val isSel = selected?.id == c.id
-                    Surface(
-                        onClick = { selected = c },
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isSel) cs.primaryContainer else cs.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, if (isSel) cs.primary else cs.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AvatarOrImage(c.img, c.name, Modifier.size(40.dp), isCircle = true)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    listOf(c.position, c.motto.takeIf(String::isNotBlank)?.let { "Manifest: $it" }).filterNotNull().joinToString(" • "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.muted
-                                )
-                            }
-                            RadioButton(selected = isSel, onClick = { selected = c })
-                        }
-                    }
-                }
-                item {
-                    Button(
-                        onClick = { selected?.let(onVote) },
-                        enabled = !isBusy && selected != null,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp)
-                    ) { Text("Confirm & Cast Ballot") }
-                }
+                Icon(
+                    if (isSel) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = cs.primaryBright
+                )
             }
         }
+        BlueButton(
+            "Confirm & Cast Ballot",
+            { selected?.let(onVote) },
+            Modifier.padding(top = 8.dp),
+            size = BtnSize.Full,
+            enabled = !isBusy && selected != null
+        )
     }
 }
 
 @Composable
-private fun ResultsView(candidates: List<Candidate>) {
-    if (candidates.isEmpty()) {
-        EmptyState(Icons.Default.HowToVote, "No candidates took part", modifier = Modifier.padding(16.dp))
-        return
-    }
+private fun TallyCard(room: ElectionRoom, candidates: List<Candidate>) {
     val total = candidates.sumOf { it.voteCount }
-    val cs = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-        item {
-            AppCard {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CardTitleRow("Final tally", DotStatus.Done)
-                    candidates.forEachIndexed { i, c ->
-                        val winner = i == 0 && c.voteCount > 0
-                        val pct = if (total == 0) 0f else c.voteCount.toFloat() / total
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row {
-                                Text(
-                                    c.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (winner) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (winner) cs.onSurface else cs.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text("${(pct * 100).roundToInt()}% (${c.voteCount})", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
-                            LinearProgressIndicator(
-                                progress = { pct },
-                                color = if (winner) cs.primary else cs.outline,
-                                trackColor = cs.surfaceContainerHighest,
-                                strokeCap = StrokeCap.Round,
-                                gapSize = 0.dp,
-                                drawStopIndicator = {},
-                                modifier = Modifier.fillMaxWidth().height(8.dp)
-                            )
-                        }
-                    }
-                    Text("$total verified votes", style = MaterialTheme.typography.bodySmall, color = cs.muted)
-                }
-            }
+    AppCard {
+        CardTitleRow(room.title, DotStatus.Done)
+        candidates.forEachIndexed { i, c ->
+            val pct = if (total == 0) 0f else c.voteCount.toFloat() / total
+            TallyRow(c.name, "${(pct * 100).roundToInt()}% (${count(c.voteCount)})", pct, leading = i == 0 && c.voteCount > 0)
         }
+        val closed = room.endMillis()?.let { "Closed: ${formatShortDate(it)}" } ?: "Closed"
+        MetaText("$closed • ${count(total)} verified votes")
     }
 }
 
@@ -366,21 +356,12 @@ private fun AdminRoomView(room: ElectionRoom, candidates: List<Candidate>, isBus
                     Metric("Status", statusLabel(room.status), Modifier.weight(1f), statusColor(room.status))
                     Metric("Total votes", "${candidates.sumOf { it.voteCount }}", align = Alignment.End)
                 }
-                Spacer(Modifier.height(12.dp))
                 val (label, next) = when (room.status) {
                     "not_started" -> "Start election" to "active"
                     "active" -> "End election" to "ended"
                     else -> "Re-open election" to "active"
                 }
-                Button(
-                    onClick = { viewModel.updateElectionStatus(room.id, next) },
-                    enabled = !isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = if (next == "ended") ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ) else ButtonDefaults.buttonColors()
-                ) { Text(label) }
+                BlueButton(label, { viewModel.updateElectionStatus(room.id, next) }, size = BtnSize.Full, completed = next == "ended", enabled = !isBusy)
             }
         }
         item {
@@ -410,28 +391,19 @@ private fun AdminRoomView(room: ElectionRoom, candidates: List<Candidate>, isBus
         item {
             AppCard {
                 Text("Notice", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
                 AppTextField(value = notice, onValueChange = { notice = it }, label = "Notice message", singleLine = false)
-                Spacer(Modifier.height(8.dp))
-                FilledTonalButton(onClick = { viewModel.updateNotice(room.id, notice) }, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Update notice")
-                }
+                BlueButton("Update notice", { viewModel.updateNotice(room.id, notice) }, size = BtnSize.Full, enabled = !isBusy)
             }
         }
         item {
             AppCard {
                 Text("Settings", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AppTextField(value = title, onValueChange = { title = it }, label = "Title")
                     AppTextField(value = start, onValueChange = { start = it }, label = "Start time (optional)", placeholder = "2026-11-15 10:00")
                     AppTextField(value = end, onValueChange = { end = it }, label = "End time (optional)", placeholder = "2026-11-15 17:00")
                     AppTextField(value = secret, onValueChange = { secret = it }, label = "Access code (blank = public)")
-                    FilledTonalButton(
-                        onClick = { viewModel.updateRoomSettings(room.id, title, start, end, secret) },
-                        enabled = !isBusy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save settings") }
+                    BlueButton("Save settings", { viewModel.updateRoomSettings(room.id, title, start, end, secret) }, size = BtnSize.Full, enabled = !isBusy)
                 }
             }
         }
@@ -501,7 +473,7 @@ private fun CreateRoomDialog(onDismiss: () -> Unit, onCreate: (String, Boolean, 
                 AppTextField(value = title, onValueChange = { title = it }, label = "Name", placeholder = "Class Representative 2026")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Private (access code)", modifier = Modifier.weight(1f))
-                    Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                    AppSwitch(isPrivate) { isPrivate = it }
                 }
                 if (isPrivate) AppTextField(value = secret, onValueChange = { secret = it }, label = "Access code")
             }
