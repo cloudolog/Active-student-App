@@ -75,6 +75,18 @@ service cloud.firestore {
         && blockId == uid() + '_' + request.resource.data.blocked;
     }
 
+    // A student's WhatsApp number: readable only by students they share a KONKT chat with,
+    // and not by anyone they've blocked.
+    match /contacts/{userId} {
+      allow read: if signedIn() && (uid() == userId
+        || (exists(/databases/$(database)/documents/chats/$(pairId(uid(), userId))) && !blockedBy(userId)));
+      allow delete: if uid() == userId;
+      allow create, update: if uid() == userId
+        && request.resource.data.keys().hasOnly(['phone'])
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('[1-9][0-9]{10,14}');
+    }
+
     // Reports go to the super admin only.
     match /reports/{reportId} {
       allow create: if signedIn()

@@ -3,6 +3,14 @@ package com.anurag.activestudent.ui.account
 import com.anurag.activestudent.ui.inbox.InboxUiState
 import com.anurag.activestudent.ui.inbox.InboxViewModel
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Phone
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.anurag.activestudent.data.prettyPhone
+import com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest
+import com.google.android.gms.auth.api.identity.Identity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -233,6 +241,8 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
             SwitchRow(Icons.Default.Tag, "Show roll number", null, p.showRollNo) { viewModel.setPrivacy(p.copy(showRollNo = it)) }
         }
     }
+    item { SectionHeader("Contact") }
+    item { WhatsAppCard(state.whatsapp, viewModel::setWhatsApp) }
     val followingIds = state.following.map(FollowContact::uid).toSet()
     item { SectionHeader("Find people") }
     item { SearchField(state.searchQuery, viewModel::search, "Search by name or roll number", Modifier.fillMaxWidth()) }
@@ -284,6 +294,65 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
             }
         }
     }
+}
+
+/** The student's WhatsApp number: picked from the phone's SIM (Android's number picker) or typed in. */
+@Composable
+private fun WhatsAppCard(saved: String, onSave: (String) -> Boolean) {
+    var editing by remember { mutableStateOf(false) }
+    OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        ListItem(
+            headlineContent = { Text("WhatsApp number") },
+            supportingContent = {
+                Text(if (saved.isBlank()) "Add it so students you chat with on KONKT can message you on WhatsApp" else "${prettyPhone(saved)} · visible only to students you chat with")
+            },
+            leadingContent = { Icon(Icons.Outlined.Phone, contentDescription = null) },
+            trailingContent = { TextButton(onClick = { editing = true }) { Text(if (saved.isBlank()) "Add" else "Edit") } },
+            colors = Transparent
+        )
+    }
+    if (!editing) return
+
+    val context = LocalContext.current
+    var draft by remember { mutableStateOf(if (saved.isBlank()) "" else "+$saved") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        runCatching { Identity.getSignInClient(context).getPhoneNumberFromIntent(result.data) }
+            .onSuccess { draft = it; problem = null }
+    }
+    // Offer this phone's own number straight away; typing it in still works if there's no SIM number.
+    fun pickFromPhone() {
+        Identity.getSignInClient(context).getPhoneNumberHintIntent(GetPhoneNumberHintIntentRequest.builder().build())
+            .addOnSuccessListener { picker.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+            .addOnFailureListener { problem = "Couldn't read this phone's number. Type it in instead." }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (saved.isBlank()) pickFromPhone() }
+
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        // The phone-number picker opens on top of this dialog; a tap that lands behind it mustn't close it.
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
+        title = { Text("WhatsApp number") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppTextField(value = draft, onValueChange = { draft = it.take(20); problem = null }, label = "e.g. +91 98765 43210")
+                TextButton(onClick = ::pickFromPhone) { Text("Use this phone's number") }
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Text("Only students you share a KONKT chat with can see it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (onSave(draft)) editing = false else problem = "That doesn't look like a phone number. Include the country code, e.g. +91 98765 43210."
+            }, enabled = draft.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (saved.isNotBlank()) TextButton(onClick = { onSave(""); editing = false }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { editing = false }) { Text("Cancel") }
+            }
+        }
+    )
 }
 
 @Composable

@@ -64,6 +64,12 @@ class InboxViewModel : ViewModel() {
     private val listeners = mutableListOf<ListenerRegistration>()
     private var me: UserProfile? = null
     private val photos = mutableMapOf<String, String>() // uid -> photo, from directory/ cards
+    // chatId -> its newest message. Older app versions don't update the chat's lastMessage, so the
+    // Messages list reads the newest message itself. ponytail: one listener per chat; fine for a student's few chats.
+    private val newest = mutableMapOf<String, Newest>()
+    private val newestListeners = mutableMapOf<String, ListenerRegistration>()
+    private var chatDocs: List<DocumentSnapshot> = emptyList()
+    private data class Newest(val text: String, val sender: String, val atMillis: Long)
 
     fun bindUser(user: UserProfile) {
         if (me?.uid == user.uid) { me = user; return }
@@ -73,11 +79,13 @@ class InboxViewModel : ViewModel() {
 
         // ponytail: whole collections per user, sorted on the device; add composite indexes + limits if they grow large.
         listeners += db.collection("chats").whereArrayContains("members", uid).addSnapshotListener { snap, _ ->
-            val chats = snap?.documents.orEmpty().map { it.toChat(uid) }
-                .filter { it.id == com.anurag.activestudent.ui.konkt.chatId(uid, it.otherUid) } // skip old per-post chats
-                .sortedByDescending { it.lastAtMillis }
-            _uiState.update { it.copy(chats = chats) }
-            chats.map { it.otherUid }.filter { it !in photos }.forEach(::loadPhoto)
+            chatDocs = snap?.documents.orEmpty()
+                .filter { doc -> doc.id == com.anurag.activestudent.ui.konkt.chatId(uid, doc.otherUid(uid)) } // skip old per-post chats
+            val ids = chatDocs.map { it.id }.toSet()
+            (newestListeners.keys - ids).forEach { newestListeners.remove(it)?.remove(); newest.remove(it) }
+            (ids - newestListeners.keys).forEach(::listenNewest)
+            publishChats()
+            chatDocs.map { it.otherUid(uid) }.filter { it !in photos }.forEach(::loadPhoto)
         }
         listeners += db.collection("notifications").whereEqualTo("toUid", uid).addSnapshotListener { snap, _ ->
             val list = snap?.documents.orEmpty().map {
@@ -101,6 +109,21 @@ class InboxViewModel : ViewModel() {
         }
     }
 
+    private fun listenNewest(chatId: String) {
+        newestListeners[chatId] = db.collection("chats").document(chatId).collection("messages")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(1)
+            .addSnapshotListener { snap, _ ->
+                val m = snap?.documents?.firstOrNull() ?: return@addSnapshotListener
+                newest[chatId] = Newest(m.safeString("text"), m.safeString("senderId"), m.millis("createdAt"))
+                publishChats()
+            }
+    }
+
+    private fun publishChats() {
+        val uid = me?.uid ?: return
+        _uiState.update { it.copy(chats = chatDocs.map { d -> d.toChat(uid) }.sortedByDescending(ChatSummary::lastAtMillis)) }
+    }
+
     private fun loadPhoto(uid: String) {
         photos[uid] = ""
         db.collection("directory").document(uid).get().addOnSuccessListener { doc ->
@@ -111,18 +134,23 @@ class InboxViewModel : ViewModel() {
         }
     }
 
+    private fun DocumentSnapshot.otherUid(uid: String) =
+        (get("members") as? List<*>).orEmpty().map(Any?::toString).firstOrNull { it != uid }.orEmpty()
+
     private fun DocumentSnapshot.toChat(uid: String): ChatSummary {
-        val other = (get("members") as? List<*>).orEmpty().map(Any?::toString).firstOrNull { it != uid }.orEmpty()
-        val lastAt = millis("lastAt")
+        val other = otherUid(uid)
+        // Whichever is newer: the chat's own preview or its newest message.
+        val n = newest[id]?.takeIf { it.atMillis > millis("lastAt") }
+        val lastAt = n?.atMillis ?: millis("lastAt")
         val myRead = (get("lastRead", ServerTimestampBehavior.ESTIMATE) as? Map<*, *>)?.get(uid)?.let { (it as? Timestamp)?.toDate()?.time } ?: 0L
-        val lastSender = safeString("lastSenderId")
+        val lastSender = n?.sender ?: safeString("lastSenderId")
         return ChatSummary(
             id = id,
             otherUid = other,
             otherName = (get("names") as? Map<*, *>)?.get(other)?.toString().orEmpty().ifBlank { "Student" },
             otherPhoto = photos[other].orEmpty(),
             postTitle = safeString("postTitle"),
-            lastMessage = safeString("lastMessage"),
+            lastMessage = n?.text ?: safeString("lastMessage"),
             lastFromMe = lastSender == uid,
             lastAtMillis = lastAt,
             unread = lastSender.isNotBlank() && lastSender != uid && lastAt > myRead
@@ -190,6 +218,10 @@ class InboxViewModel : ViewModel() {
     fun clearListeners() {
         listeners.forEach { it.remove() }
         listeners.clear()
+        newestListeners.values.forEach { it.remove() }
+        newestListeners.clear()
+        newest.clear()
+        chatDocs = emptyList()
         me = null
         _uiState.value = InboxUiState()
     }

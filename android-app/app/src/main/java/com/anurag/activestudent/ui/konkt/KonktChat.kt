@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.anurag.activestudent.data.FirebaseRepo
 import com.anurag.activestudent.data.Notifications
 import com.anurag.activestudent.data.UserProfile
+import com.anurag.activestudent.data.openWhatsApp
 import com.anurag.activestudent.data.safeString
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
@@ -86,6 +87,12 @@ fun KonktChatDialog(
     var confirmBlock by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    // Their WhatsApp, if they've added one; readable only because we share this chat.
+    var otherPhone by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(target.otherUid) {
+        FirebaseRepo.db.collection("contacts").document(target.otherUid).get()
+            .addOnSuccessListener { otherPhone = it.getString("phone")?.takeIf(String::isNotBlank) }
+    }
 
     DisposableEffect(target.chatId) {
         val msgReg = messagesRef.orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(200).addSnapshotListener { snap, err ->
@@ -129,6 +136,9 @@ fun KonktChatDialog(
                     Column(Modifier.weight(1f)) {
                         Text(target.otherName, style = MaterialTheme.typography.titleMedium)
                         Text(target.postTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (otherPhone != null && !blockedByMe) {
+                        TextButton(onClick = { context.openWhatsApp(otherPhone!!) }) { Text("WhatsApp", color = WhatsAppGreen) }
                     }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More options") }
@@ -237,6 +247,8 @@ fun KonktChatDialog(
         )
     }
 }
+
+private val WhatsAppGreen = androidx.compose.ui.graphics.Color(0xFF25D366)
 
 /** "4:05 PM" today, "Yesterday 4:05 PM", otherwise "12 Dec, 4:05 PM". */
 private fun messageTime(context: android.content.Context, millis: Long): String {

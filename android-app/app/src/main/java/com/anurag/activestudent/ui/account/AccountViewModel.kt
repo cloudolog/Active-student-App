@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import com.anurag.activestudent.data.FirebaseRepo
 import com.anurag.activestudent.data.UserProfile
+import com.anurag.activestudent.data.normalizePhone
 import com.anurag.activestudent.data.safeString
 import com.anurag.activestudent.data.searchKeywords
 import com.google.firebase.firestore.ListenerRegistration
@@ -37,6 +38,7 @@ data class AccountUiState(
     val following: List<FollowContact> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<FollowContact> = emptyList(),
+    val whatsapp: String = "", // digits with country code, from contacts/{uid}
     val errorMessage: String? = null
 )
 
@@ -116,6 +118,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
             privacyLoaded = true
             publishCard()
+        }
+        listeners += db.collection("contacts").document(me).addSnapshotListener { snap, _ ->
+            _uiState.update { it.copy(whatsapp = snap?.getString("phone").orEmpty()) }
         }
         listeners += db.collection("follows").whereEqualTo("followeeId", me).addSnapshotListener { snap, err ->
             if (err != null) return@addSnapshotListener _uiState.update { it.copy(errorMessage = err.message) }
@@ -209,6 +214,20 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             .addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't update.") } }
     }
 
+    /**
+     * contacts/{uid}: the student's WhatsApp number. Only students they share a KONKT chat with can read it
+     * (and not anyone they've blocked). Blank removes it. Returns false if it isn't a valid number.
+     */
+    fun setWhatsApp(raw: String): Boolean {
+        val me = uid ?: return false
+        val ref = db.collection("contacts").document(me)
+        if (raw.isBlank()) { ref.delete(); return true }
+        val phone = normalizePhone(raw) ?: return false
+        ref.set(mapOf("phone" to phone))
+            .addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't save your number.") } }
+        return true
+    }
+
     fun clearMessages() = _uiState.update { it.copy(errorMessage = null) }
 
     fun clearListeners() {
@@ -218,7 +237,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         me = null
         privacyLoaded = false
         lastCard = null
-        _uiState.update { it.copy(privacy = Privacy(), followers = emptyList(), following = emptyList(), searchQuery = "", searchResults = emptyList()) }
+        _uiState.update { it.copy(privacy = Privacy(), followers = emptyList(), following = emptyList(), searchQuery = "", searchResults = emptyList(), whatsapp = "") }
     }
 
     override fun onCleared() = clearListeners()

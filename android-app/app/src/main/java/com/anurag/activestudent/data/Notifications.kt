@@ -45,11 +45,15 @@ object Notifications {
                 }
             )
         }
+        // Not `shown == false`: notifications from older app versions have no "shown" field at all.
         return FirebaseRepo.db.collection("notifications")
-            .whereEqualTo("toUid", uid).whereEqualTo("shown", false)
+            .whereEqualTo("toUid", uid)
             .addSnapshotListener { snap, _ ->
-                snap?.documentChanges.orEmpty().filter { it.type == DocumentChange.Type.ADDED }.forEach { change ->
-                    val doc = change.document
+                val since = System.currentTimeMillis() - 2 * 24 * 60 * 60 * 1000L // don't pop up old ones
+                snap?.documentChanges.orEmpty().filter { it.type == DocumentChange.Type.ADDED }.map { it.document }.filter {
+                    it.getBoolean("shown") != true && it.getBoolean("read") != true &&
+                        (it.getTimestamp("createdAt")?.toDate()?.time ?: 0L) > since
+                }.forEach { doc ->
                     show(app, doc.id.hashCode(), doc.safeString("title"), doc.safeString("body"))
                     doc.reference.update("shown", true)
                 }
