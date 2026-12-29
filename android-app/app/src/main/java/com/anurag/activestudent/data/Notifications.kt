@@ -18,8 +18,8 @@ import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.ListenerRegistration
 
 /**
- * In-app notifications: notifications/{id} documents addressed to a student, shown as Android
- * notifications by the recipient's app and then marked read.
+ * In-app notifications: notifications/{id} documents addressed to a student. The recipient's app pops
+ * each one up once as an Android notification ("shown"); the bell inbox tracks "read" separately.
  * ponytail: delivered only while the recipient's app is running; push with the app closed needs
  * Firebase Cloud Messaging plus a Cloud Function (Blaze plan) to send it.
  */
@@ -31,7 +31,7 @@ object Notifications {
         FirebaseRepo.db.collection("notifications").add(
             mapOf(
                 "toUid" to toUid, "fromUid" to fromUid, "type" to type,
-                "title" to title, "body" to body, "read" to false, "createdAt" to Timestamp.now()
+                "title" to title, "body" to body, "read" to false, "shown" to false, "createdAt" to Timestamp.now()
             )
         )
     }
@@ -46,12 +46,12 @@ object Notifications {
             )
         }
         return FirebaseRepo.db.collection("notifications")
-            .whereEqualTo("toUid", uid).whereEqualTo("read", false)
+            .whereEqualTo("toUid", uid).whereEqualTo("shown", false)
             .addSnapshotListener { snap, _ ->
                 snap?.documentChanges.orEmpty().filter { it.type == DocumentChange.Type.ADDED }.forEach { change ->
                     val doc = change.document
                     show(app, doc.id.hashCode(), doc.safeString("title"), doc.safeString("body"))
-                    doc.reference.update("read", true)
+                    doc.reference.update("shown", true)
                 }
             }
     }

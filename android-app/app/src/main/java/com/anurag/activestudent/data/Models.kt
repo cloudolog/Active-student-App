@@ -140,6 +140,7 @@ data class KonktPost(
     val applicantCount: Int = 0,
     val applicants: List<KonktApplicant> = emptyList(),
     val spots: Int = 0, // people needed; 0 = no limit. The post closes when this many are accepted.
+    val deadlineMillis: Long = 0L, // applications close after this; 0 = derive from urgency (older posts)
     val createdAtMillis: Long = 0L
 )
 

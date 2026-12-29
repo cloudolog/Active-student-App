@@ -30,6 +30,11 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
+    // True when `other` has blocked the signed-in student (blocks/{blocker}_{blocked}).
+    function blockedBy(other) {
+      return exists(/databases/$(database)/documents/blocks/$(other + '_' + uid()));
+    }
+
     // ---------- profiles ----------
     match /users/{userId} {
       allow read: if uid() == userId || isSuper();
@@ -57,7 +62,26 @@ service cloud.firestore {
         && (resource.data.followerId == uid() || resource.data.followeeId == uid());
       allow create: if signedIn()
         && request.resource.data.followerId == uid()
-        && edgeId == uid() + '_' + request.resource.data.followeeId;
+        && edgeId == uid() + '_' + request.resource.data.followeeId
+        && !blockedBy(request.resource.data.followeeId);
+    }
+
+    // A student's block list; only they see it. The blocked student can't follow, message or notify them.
+    match /blocks/{blockId} {
+      allow read, delete: if signedIn() && resource.data.blocker == uid();
+      allow create, update: if signedIn()
+        && request.resource.data.blocker == uid()
+        && request.resource.data.blocked != uid()
+        && blockId == uid() + '_' + request.resource.data.blocked;
+    }
+
+    // Reports go to the super admin only.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == uid()
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 500;
+      allow read, delete: if isSuper();
     }
 
     // ---------- Poll & Quiz ----------
@@ -81,11 +105,13 @@ service cloud.firestore {
     match /konkt_posts/{postId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.authorId == uid();
-      // Applying (open posts only) appends exactly one entry: the applicant's own, still pending,
+      // Applying (open posts, before their deadline, not blocked by the author) appends exactly one entry: the applicant's own, still pending,
       // keeping everyone else's. Only the author accepts or rejects.
       allow update: if signedIn() && (resource.data.authorId == uid() || isSuper()
         || (onlyChanges(['applicants', 'applicantCount'])
             && resource.data.get('status', 'open') == 'open'
+            && (resource.data.get('deadlineMillis', 0) == 0 || request.time.toMillis() < resource.data.deadlineMillis)
+            && !blockedBy(resource.data.authorId)
             && request.resource.data.applicants[request.resource.data.applicants.size() - 1].get('status', 'pending') == 'pending'
             && request.resource.data.applicantCount == resource.data.get('applicantCount', 0) + 1
             && request.resource.data.applicants.size() == resource.data.get('applicants', []).size() + 1
@@ -153,20 +179,40 @@ service cloud.firestore {
     // Chat id is the two uids sorted and joined with "_": one conversation per pair of students.
     function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
 
-    match /chats/{chatId} {
-      allow read: if signedIn() && uid() in resource.data.members;
-      allow create, update: if signedIn()
+    function authorOpens(chatId) {
+      return signedIn()
         && get(/databases/$(database)/documents/konkt_posts/$(request.resource.data.postId)).data.authorId == uid()
         && request.resource.data.applicantId != uid()
         && chatId == pairId(uid(), request.resource.data.applicantId)
         && request.resource.data.members.size() == 2
         && request.resource.data.members.hasAll([uid(), request.resource.data.applicantId]);
+    }
+
+    // A member sends (last message preview, as themselves) or marks the chat read (only their own marker).
+    function memberUpdates() {
+      return signedIn() && uid() in resource.data.members
+        && onlyChanges(['lastMessage', 'lastSenderId', 'lastAt', 'lastRead'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessage', 'lastSenderId', 'lastAt'])
+            || request.resource.data.lastSenderId == uid())
+        && request.resource.data.get('lastRead', {}).diff(resource.data.get('lastRead', {})).affectedKeys().hasOnly([uid()]);
+    }
+
+    function canMessage(chatId) {
+      let members = get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+      return uid() in members && !blockedBy(members[0] == uid() ? members[1] : members[0]);
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn() && uid() in resource.data.members;
+      allow create: if authorOpens(chatId);
+      allow update: if (authorOpens(chatId) && onlyChanges(['postId', 'postTitle', 'applicantId', 'members', 'names']))
+        || memberUpdates();
 
       match /messages/{messageId} {
         allow read: if signedIn() && uid() in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
         allow create: if signedIn()
           && request.resource.data.senderId == uid()
-          && uid() in get(/databases/$(database)/documents/chats/$(chatId)).data.members
+          && canMessage(chatId)
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
       }
@@ -178,10 +224,12 @@ service cloud.firestore {
         && request.resource.data.fromUid == uid()
         && request.resource.data.toUid != uid()
         && request.resource.data.read == false
+        && request.resource.data.get('shown', false) == false
+        && !blockedBy(request.resource.data.toUid)
         && request.resource.data.type in ['follow', 'apply', 'order_ready', 'decision', 'message']
         && (request.resource.data.type != 'order_ready' || isCanteenAdmin());
       allow read, delete: if signedIn() && resource.data.toUid == uid();
-      allow update: if signedIn() && resource.data.toUid == uid() && onlyChanges(['read']);
+      allow update: if signedIn() && resource.data.toUid == uid() && onlyChanges(['read', 'shown']);
     }
 
     match /carts/{userId} {

@@ -108,6 +108,7 @@ class KonktViewModel : ViewModel() {
                             applicantCount = doc.safeInt("applicantCount", applicantsList.size),
                             applicants = applicantsList,
                             spots = doc.safeInt("spots", 0),
+                            deadlineMillis = (doc.get("deadlineMillis") as? Number)?.toLong() ?: 0L,
                             createdAtMillis = doc.safeTimeMillis("createdAtMillis", System.currentTimeMillis())
                         )
                     } catch (e: Exception) {
@@ -310,6 +311,7 @@ class KonktViewModel : ViewModel() {
                 "applicantCount" to 0,
                 "applicants" to emptyList<Map<String, Any>>(),
                 "spots" to (spotsStr.trim().toIntOrNull()?.coerceIn(0, 500) ?: 0),
+                "deadlineMillis" to deadlineFor(urgency, now),
                 "createdAtMillis" to now
             )
 
@@ -335,10 +337,14 @@ class KonktViewModel : ViewModel() {
         }
     }
 
-    fun togglePostStatus(postId: String, currentStatus: String) {
-        val newStatus = if (currentStatus == "open") "closed" else "open"
-        db.collection("konkt_posts").document(postId)
-            .update("status", newStatus)
+    fun togglePostStatus(post: KonktPost) {
+        val reopen = !post.isOpen
+        // Reopening restarts the deadline clock so the post doesn't instantly close again.
+        val changes = if (reopen) mapOf("status" to "open", "deadlineMillis" to deadlineFor(post.urgency, System.currentTimeMillis()))
+        else mapOf("status" to "closed")
+        val newStatus = if (reopen) "open" else "closed"
+        db.collection("konkt_posts").document(post.id)
+            .update(changes)
             .addOnSuccessListener {
                 _uiState.update {
                     it.copy(
@@ -394,8 +400,26 @@ class KonktViewModel : ViewModel() {
                 "postId" to post.id, "postTitle" to post.roleTitle, "applicantId" to applicant.applicantId,
                 "members" to listOf(me.uid, applicant.applicantId).sorted(),
                 "names" to mapOf(me.uid to me.fullName, applicant.applicantId to applicant.applicantName)
-            )
+            ),
+            com.google.firebase.firestore.SetOptions.merge() // keep the last message and read markers
         )
+    }
+
+    /** Author edits a published post; changing the urgency restarts its deadline. */
+    fun editPost(post: KonktPost, title: String, skillsStr: String, bounty: String, spotsStr: String, urgent: Boolean) {
+        if (title.isBlank()) return _uiState.update { it.copy(errorMessage = "Please enter a role title.") }
+        val urgency = if (urgent) "Urgent" else "This Week"
+        val changes = mutableMapOf<String, Any>(
+            "roleTitle" to title.trim(),
+            "requiredSkills" to skillsStr.split(",", ";", "\n").map { it.trim() }.filter { it.isNotBlank() },
+            "compensation" to bounty.trim().ifBlank { "Collaboration" },
+            "spots" to (spotsStr.trim().toIntOrNull()?.coerceIn(0, 500) ?: 0),
+            "urgency" to urgency
+        )
+        if (urgency != post.urgency) changes["deadlineMillis"] = deadlineFor(urgency, System.currentTimeMillis())
+        db.collection("konkt_posts").document(post.id).update(changes)
+            .addOnSuccessListener { _uiState.update { it.copy(successMessage = "Post updated.") } }
+            .addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't update post.") } }
     }
 
     fun deletePost(postId: String) {
@@ -518,3 +542,18 @@ class KonktViewModel : ViewModel() {
 
 /** One conversation per pair of students, whichever post connected them: "<smaller uid>_<larger uid>". */
 fun chatId(uidA: String, uidB: String) = listOf(uidA, uidB).sorted().joinToString("_")
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** Urgent posts close after a day, "This Week" after seven; anything else stays open until closed by hand. */
+fun deadlineFor(urgency: String, fromMillis: Long): Long = when (urgency) {
+    "Urgent" -> fromMillis + DAY_MS
+    "This Week" -> fromMillis + 7 * DAY_MS
+    else -> 0L
+}
+
+/** When the post stops taking applications (0 = no deadline). Older posts derive it from their urgency. */
+val KonktPost.closesAt: Long get() = deadlineMillis.takeIf { it > 0 } ?: deadlineFor(urgency, createdAtMillis)
+
+/** Open = not closed by the author and its deadline hasn't passed. */
+val KonktPost.isOpen: Boolean get() = status == "open" && (closesAt == 0L || System.currentTimeMillis() < closesAt)

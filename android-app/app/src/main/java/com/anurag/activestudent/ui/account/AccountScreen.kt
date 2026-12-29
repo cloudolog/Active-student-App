@@ -1,5 +1,8 @@
 package com.anurag.activestudent.ui.account
 
+import com.anurag.activestudent.ui.inbox.InboxUiState
+import com.anurag.activestudent.ui.inbox.InboxViewModel
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +80,15 @@ import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.theme.success
 
 @Composable
-fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountViewModel, onSignOut: () -> Unit, onRename: (String) -> Unit) {
+fun AccountScreen(
+    user: UserProfile,
+    state: AccountUiState,
+    viewModel: AccountViewModel,
+    onSignOut: () -> Unit,
+    onRename: (String) -> Unit,
+    inbox: InboxUiState = InboxUiState(),
+    inboxVm: InboxViewModel? = null
+) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -93,7 +104,7 @@ fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountVi
             if (section == 0) {
                 general(state, viewModel)
             } else {
-                account(state, viewModel)
+                account(state, viewModel, inbox, inboxVm, FirebaseRepo.isSuperAdmin(user.email))
                 item {
                     Button(
                         onClick = { confirmSignOut = true },
@@ -204,7 +215,7 @@ private fun LazyListScope.general(state: AccountUiState, viewModel: AccountViewM
     }
 }
 
-private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewModel) {
+private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewModel, inbox: InboxUiState, inboxVm: InboxViewModel?, isSuper: Boolean) {
     val p = state.privacy
     item { SectionHeader("Privacy & visibility") }
     item {
@@ -226,7 +237,7 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
     item { SectionHeader("Find people") }
     item { SearchField(state.searchQuery, viewModel::search, "Search by name or roll number", Modifier.fillMaxWidth()) }
     if (state.searchQuery.trim().length >= 2) item {
-        ContactCard(state.searchResults, "No students found") { c ->
+        ContactCard(state.searchResults.filter { it.uid !in inbox.blockedIds }, "No students found") { c ->
             if (c.uid in followingIds) TextButton(onClick = { viewModel.unfollow(c.uid) }) { Text("Following") }
             else Button(onClick = { viewModel.follow(c) }) { Text("Follow") }
         }
@@ -242,6 +253,35 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
     item {
         ContactSection(Icons.Outlined.PersonAdd, "Following", state.following, "You're not following anyone") { c ->
             TextButton(onClick = { viewModel.unfollow(c.uid) }) { Text("Unfollow") }
+        }
+    }
+    item {
+        ContactSection(
+            Icons.Outlined.Block, "Blocked students",
+            inbox.blocked.map { FollowContact(it.uid, it.name, "", "") }, "You haven't blocked anyone"
+        ) { c -> TextButton(onClick = { inboxVm?.unblock(c.uid) }) { Text("Unblock") } }
+    }
+    if (isSuper) {
+        item { SectionHeader("Reports (${inbox.reports.size})") }
+        item {
+            OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                if (inbox.reports.isEmpty()) ListItem(headlineContent = { Text("No reports", color = MaterialTheme.colorScheme.onSurfaceVariant) }, colors = Transparent)
+                inbox.reports.forEachIndexed { i, r ->
+                    if (i > 0) HorizontalDivider()
+                    ListItem(
+                        headlineContent = { Text("${r.reporterName} reported ${r.reportedName}") },
+                        supportingContent = {
+                            Column {
+                                Text(r.reason)
+                                r.messages.takeLast(5).forEach { m -> Text("“$m”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                Text(com.anurag.activestudent.ui.inbox.relativeTime(r.createdAtMillis), style = MaterialTheme.typography.labelSmall)
+                            }
+                        },
+                        trailingContent = { TextButton(onClick = { inboxVm?.dismissReport(r.id) }) { Text("Dismiss") } },
+                        colors = Transparent
+                    )
+                }
+            }
         }
     }
 }

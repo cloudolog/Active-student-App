@@ -133,6 +133,8 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
     val votingVm: VotingViewModel = viewModel()
     val tracurrencyVm: TracurrencyViewModel = viewModel()
     val canteenVm: CanteenViewModel = viewModel()
+    val inboxVm: com.anurag.activestudent.ui.inbox.InboxViewModel = viewModel()
+    val inbox by inboxVm.uiState.collectAsState()
 
     val authState by authVm.uiState.collectAsState()
     var showRegister by rememberSaveable { mutableStateOf(false) }
@@ -148,6 +150,7 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
                 tracurrencyVm.clearListeners()
                 canteenVm.clearListeners()
                 accountVm.clearListeners()
+                inboxVm.clearListeners()
             }
             if (showRegister) {
                 RegisterScreen(
@@ -192,6 +195,7 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
                 votingVm.bindUser(user)
                 tracurrencyVm.bindUser(user)
                 canteenVm.bindUser(user)
+                inboxVm.bindUser(user)
             }
             // Show this student's new notifications (follows, applications, orders ready) while the app runs.
             val appContext = androidx.compose.ui.platform.LocalContext.current
@@ -210,15 +214,16 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
 
             Scaffold(
                 contentWindowInsets = WindowInsets(0),
-                bottomBar = { AppNavBar(tabs, selected) { selected = it } }
+                // KONKT shows unread chats + unread notifications.
+                bottomBar = { AppNavBar(tabs, selected, mapOf(KonktTab.id to inbox.unreadChats + inbox.unreadNotifications)) { selected = it } }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when {
-                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync, followingIds = accountState.following.map { it.uid }.toSet())
+                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync, followingIds = accountState.following.map { it.uid }.toSet(), inbox = inbox, inboxVm = inboxVm)
                         selected == 1 -> VotingScreen(votingVm.uiState.collectAsState().value, votingVm, user.rollNo)
                         selected == 2 -> TracurrencyScreen(tracurrencyVm.uiState.collectAsState().value, tracurrencyVm)
                         selected == 3 -> CanteenScreen(canteenVm.uiState.collectAsState().value, canteenVm)
-                        else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut, onRename = authVm::updateName)
+                        else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut, onRename = authVm::updateName, inbox = inbox, inboxVm = inboxVm)
                     }
                 }
             }
@@ -228,7 +233,7 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
 
 /** 80dp docked bar: #0D0D0D, #222 top border, 56x32 pill, bright-blue active item. */
 @Composable
-private fun AppNavBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
+private fun AppNavBar(tabs: List<Tab>, selected: Int, badges: Map<Int, Int> = emptyMap(), onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.background(cs.surfaceContainerLow).navigationBarsPadding()) {
         HorizontalDivider(color = cs.navBorder)
@@ -252,7 +257,10 @@ private fun AppNavBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
                             .indication(source, ripple()),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(if (on) tab.selected else tab.unselected, contentDescription = null, tint = if (on) cs.primaryBright else cs.onSurface)
+                        val count = badges[tab.id] ?: 0
+                        androidx.compose.material3.BadgedBox(badge = { if (count > 0) androidx.compose.material3.Badge { Text(if (count > 99) "99+" else "$count") } }) {
+                            Icon(if (on) tab.selected else tab.unselected, contentDescription = if (count > 0) "$count unread" else null, tint = if (on) cs.primaryBright else cs.onSurface)
+                        }
                     }
                     Text(
                         tab.label,

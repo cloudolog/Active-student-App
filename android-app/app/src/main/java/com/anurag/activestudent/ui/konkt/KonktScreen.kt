@@ -1,5 +1,11 @@
 package com.anurag.activestudent.ui.konkt
 
+import com.anurag.activestudent.ui.inbox.BadgedIconButton
+import com.anurag.activestudent.ui.inbox.InboxUiState
+import com.anurag.activestudent.ui.inbox.InboxViewModel
+import com.anurag.activestudent.ui.inbox.MessagesListDialog
+import com.anurag.activestudent.ui.inbox.NotificationsDialog
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
@@ -115,10 +121,14 @@ fun KonktScreen(
     state: KonktUiState,
     viewModel: KonktViewModel,
     calendarSync: Boolean,
-    followingIds: Set<String> = emptySet()
+    followingIds: Set<String> = emptySet(),
+    inbox: InboxUiState = InboxUiState(),
+    inboxVm: InboxViewModel? = null
 ) {
     val context = LocalContext.current
     var chat by remember { mutableStateOf<ChatTarget?>(null) }
+    var showMessages by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
     // Author chats with an applicant; an applicant chats with the post's author. Same pair = same conversation.
     val openChat: (KonktPost, KonktApplicant) -> Unit = { post, app ->
         chat = if (post.authorId == user.uid) {
@@ -135,14 +145,16 @@ fun KonktScreen(
         title = "KONKT",
         subtitle = "Hire Peers • Solve Doubts • Alumni",
         error = state.errorMessage,
-        success = state.successMessage,
-        onClearMessages = viewModel::clearMessages,
-        actionIcon = Icons.Outlined.Notifications,
-        actionLabel = "Notifications"
+        success = state.successMessage ?: inbox.message,
+        onClearMessages = { viewModel.clearMessages(); inboxVm?.clearMessage() },
+        actions = {
+            BadgedIconButton(Icons.Outlined.ChatBubbleOutline, "Messages", inbox.unreadChats) { showMessages = true }
+            BadgedIconButton(Icons.Outlined.Notifications, "Notifications", inbox.unreadNotifications) { showNotifications = true }
+        }
     ) {
         AppTabs(listOf("General Feed", "Create & History", "Alumni Connect"), state.selectedSection, viewModel::setSection)
         when (state.selectedSection) {
-            0 -> FeedSection(state, viewModel, user, apply, followingIds, openChat)
+            0 -> FeedSection(state, viewModel, user, apply, followingIds, openChat, inbox.blockedIds)
             1 -> CreateSection(state, viewModel, user, openChat)
             else -> AlumniSection(state, viewModel)
         }
@@ -158,7 +170,25 @@ fun KonktScreen(
             onEmail = { context.email(post.contactInfo.ifBlank { post.authorEmail }, "Regarding KONKT: ${post.roleTitle}") }
         )
     }
-    chat?.let { KonktChatDialog(it, user) { chat = null } }
+    if (showMessages) {
+        MessagesListDialog(
+            inbox.visibleChats,
+            onOpen = { c -> showMessages = false; chat = ChatTarget(c.id, c.postTitle, c.otherUid, c.otherName) },
+            onDismiss = { showMessages = false }
+        )
+    }
+    if (showNotifications) {
+        NotificationsDialog(inbox.inbox, onOpened = { inboxVm?.markNotificationsRead() }, onDismiss = { showNotifications = false })
+    }
+    chat?.let { target ->
+        KonktChatDialog(
+            target, user,
+            blockedByMe = target.otherUid in inbox.blockedIds,
+            onBlock = { inboxVm?.block(target.otherUid, target.otherName) },
+            onReport = { reason -> inboxVm?.report(target.otherUid, target.otherName, reason, target.chatId) },
+            onDismiss = { chat = null }
+        )
+    }
     state.selectedAlumniForRequest?.let { alumni ->
         AlumniRequestDialog(
             alumni = alumni,
@@ -178,11 +208,13 @@ private fun FeedSection(
     user: UserProfile,
     onApply: (KonktPost, String) -> Unit,
     followingIds: Set<String>,
-    onChat: (KonktPost, KonktApplicant) -> Unit
+    onChat: (KonktPost, KonktApplicant) -> Unit,
+    blockedIds: Set<String>
 ) {
     val q = state.searchQuery.trim()
     val following = state.selectedCategory == "Following"
     val posts = state.posts.filter { post ->
+        post.authorId !in blockedIds &&
         (state.selectedCategory == "All" || (following && post.authorId in followingIds) ||
             post.category.equals(state.selectedCategory, ignoreCase = true)) &&
             (q.isEmpty() || listOf(post.roleTitle, post.description, post.authorName).any { it.contains(q, ignoreCase = true) } ||
@@ -225,7 +257,7 @@ private fun FeedSection(
 
 private fun KonktPost.dot(uid: String) = when {
     applicants.any { it.applicantId == uid } -> DotStatus.Done
-    status != "open" -> DotStatus.Closed
+    !isOpen -> DotStatus.Closed
     urgency == "Urgent" -> DotStatus.Urgent
     else -> DotStatus.Open
 }
@@ -233,9 +265,9 @@ private fun KonktPost.dot(uid: String) = when {
 private val KonktPost.deadlineText
     get() = when {
         status != "open" -> "Filled"
-        urgency == "Urgent" -> "1 day left"
-        urgency == "This Week" -> "7 days left"
-        else -> "Flexible"
+        closesAt == 0L -> "Flexible"
+        !isOpen -> "Closed"
+        else -> timeLeft(closesAt - System.currentTimeMillis())
     }
 
 /** "Posted by Name • Year" / "Bounty: …" meta line with the value highlighted. */
@@ -301,7 +333,8 @@ private fun CreateSection(state: KonktUiState, viewModel: KonktViewModel, user: 
             items(state.myPosts, key = { it.id }) { post ->
                 MyPostCard(
                     post = post,
-                    onToggle = { viewModel.togglePostStatus(post.id, post.status) },
+                    onToggle = { viewModel.togglePostStatus(post) },
+                    onEdit = { t, sk, b, sp, u -> viewModel.editPost(post, t, sk, b, sp, u) },
                     onDelete = { viewModel.deletePost(post.id) },
                     onDecide = { app, accept -> viewModel.decideApplicant(post, app.applicantId, accept) },
                     onChat = { app -> onChat(post, app) }
@@ -367,12 +400,13 @@ private fun MyPostCard(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onDecide: (KonktApplicant, Boolean) -> Unit,
-    onChat: (KonktApplicant) -> Unit
+    onChat: (KonktApplicant) -> Unit,
+    onEdit: (title: String, skills: String, bounty: String, spots: String, urgent: Boolean) -> Unit
 ) {
-    val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    val isOpen = post.status == "open"
+    val isOpen = post.isOpen
 
     AppCard(onClick = { expanded = !expanded }) {
         CardTitleRow(post.roleTitle, if (!isOpen) DotStatus.Closed else if (post.urgency == "Urgent") DotStatus.Urgent else DotStatus.Open)
@@ -403,10 +437,13 @@ private fun MyPostCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BlueButton(if (isOpen) "Mark filled" else "Reopen", onToggle, size = BtnSize.Compact)
+                BlueButton("Edit", { editing = true }, size = BtnSize.Compact, completed = true)
                 BlueButton("Delete", { confirmDelete = true }, size = BtnSize.Compact, completed = true)
             }
         }
     }
+
+    if (editing) EditPostDialog(post, onSave = { t, sk, b, sp, u -> onEdit(t, sk, b, sp, u); editing = false }, onDismiss = { editing = false })
 
     if (confirmDelete) {
         ConfirmDialog(
@@ -469,7 +506,7 @@ private fun PostDetailDialog(
 ) {
     val myApplication = post.applicants.firstOrNull { it.applicantId == currentUser.uid }
     val isAuthor = post.authorId == currentUser.uid
-    val canApply = !isAuthor && post.status == "open"
+    val canApply = !isAuthor && post.isOpen
     var note by remember { mutableStateOf("") }
     var applied by remember { mutableStateOf(post.applicants.any { it.applicantId == currentUser.uid }) }
 
@@ -544,6 +581,51 @@ private fun AlumniRequestDialog(
                 if (isSubmitting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Text("Send request")
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** "Closes in 5h", "Closes in 3d". */
+private fun timeLeft(ms: Long): String {
+    val hours = ms / 3_600_000
+    return when {
+        hours < 1 -> "Closes in ${(ms / 60_000).coerceAtLeast(1)}m"
+        hours < 48 -> "Closes in ${hours}h"
+        else -> "Closes in ${hours / 24}d"
+    }
+}
+
+/** Author edits title, skills, perks, people needed and urgency; changing urgency restarts the deadline. */
+@Composable
+private fun EditPostDialog(
+    post: KonktPost,
+    onSave: (title: String, skills: String, bounty: String, spots: String, urgent: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf(post.roleTitle) }
+    var skills by remember { mutableStateOf(post.requiredSkills.joinToString(", ")) }
+    var bounty by remember { mutableStateOf(post.compensation) }
+    var spots by remember { mutableStateOf(post.spots.takeIf { it > 0 }?.toString().orEmpty()) }
+    var urgent by remember { mutableStateOf(post.urgency == "Urgent") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit post") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppTextField(value = title, onValueChange = { title = it }, label = "Role Title")
+                AppTextField(value = skills, onValueChange = { skills = it }, label = "Skills (comma separated)")
+                AppTextField(value = bounty, onValueChange = { bounty = it }, label = "Bounty / Perks")
+                AppTextField(
+                    value = spots, onValueChange = { spots = it.filter(Char::isDigit).take(3) }, label = "People needed (optional)",
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppChip("Time left (7d)", !urgent, { urgent = false }) { StatusDot(DotStatus.Open, size = 8.dp) }
+                    AppChip("Urgent (≤1d)", urgent, { urgent = true }) { StatusDot(DotStatus.Urgent, size = 8.dp) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(title, skills, bounty, spots, urgent) }, enabled = title.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
