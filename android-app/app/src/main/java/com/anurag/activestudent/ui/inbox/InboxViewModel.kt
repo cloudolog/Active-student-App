@@ -6,6 +6,7 @@ import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.data.safeString
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,7 +114,7 @@ class InboxViewModel : ViewModel() {
     private fun DocumentSnapshot.toChat(uid: String): ChatSummary {
         val other = (get("members") as? List<*>).orEmpty().map(Any?::toString).firstOrNull { it != uid }.orEmpty()
         val lastAt = millis("lastAt")
-        val myRead = (get("lastRead") as? Map<*, *>)?.get(uid)?.let { (it as? Timestamp)?.toDate()?.time } ?: 0L
+        val myRead = (get("lastRead", ServerTimestampBehavior.ESTIMATE) as? Map<*, *>)?.get(uid)?.let { (it as? Timestamp)?.toDate()?.time } ?: 0L
         val lastSender = safeString("lastSenderId")
         return ChatSummary(
             id = id,
@@ -196,4 +197,5 @@ class InboxViewModel : ViewModel() {
     override fun onCleared() = clearListeners()
 }
 
-private fun DocumentSnapshot.millis(field: String): Long = (get(field) as? Timestamp)?.toDate()?.time ?: 0L
+private fun DocumentSnapshot.millis(field: String): Long =
+    (get(field, ServerTimestampBehavior.ESTIMATE) as? Timestamp)?.toDate()?.time ?: 0L

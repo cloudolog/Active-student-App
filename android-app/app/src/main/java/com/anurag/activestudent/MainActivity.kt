@@ -190,7 +190,7 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
             // Admins land on their department tab.
             var selected by remember(user.uid) { mutableIntStateOf(if (tabs.size == 3) tabs[1].id else 0) }
 
-            LaunchedEffect(user.uid, user.email) {
+            LaunchedEffect(user) { // also re-runs on a name/photo change so new posts and chats use it
                 konktVm.bindUser(user)
                 votingVm.bindUser(user)
                 tracurrencyVm.bindUser(user)

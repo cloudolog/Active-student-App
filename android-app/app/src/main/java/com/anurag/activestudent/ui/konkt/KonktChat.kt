@@ -52,6 +52,8 @@ import com.anurag.activestudent.data.Notifications
 import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.data.safeString
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
 
 /** Who the chat is with. */
@@ -77,6 +79,7 @@ fun KonktChatDialog(
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
     var otherReadAt by remember { mutableLongStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sendError by remember { mutableStateOf<String?>(null) } // kept apart: every snapshot resets `error`
     var draft by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
@@ -89,11 +92,11 @@ fun KonktChatDialog(
             // The author's side creates the chat; until then the applicant can't read it yet.
             error = err?.let { "Chat isn't open yet — it opens once ${target.otherName} opens it from their post." }
             messages = snap?.documents.orEmpty().map {
-                ChatMessage(it.id, it.safeString("senderId"), it.safeString("text"), it.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis())
+                ChatMessage(it.id, it.safeString("senderId"), it.safeString("text"), it.getTimestamp("createdAt", ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: System.currentTimeMillis())
             }
         }
         val chatReg = chatRef.addSnapshotListener { snap, _ ->
-            otherReadAt = ((snap?.get("lastRead") as? Map<*, *>)?.get(target.otherUid) as? Timestamp)?.toDate()?.time ?: 0L
+            otherReadAt = ((snap?.get("lastRead", ServerTimestampBehavior.ESTIMATE) as? Map<*, *>)?.get(target.otherUid) as? Timestamp)?.toDate()?.time ?: 0L
         }
         onDispose { msgReg.remove(); chatReg.remove() }
     }
@@ -101,20 +104,21 @@ fun KonktChatDialog(
         if (messages.isEmpty()) return@LaunchedEffect
         listState.animateScrollToItem(messages.lastIndex)
         // Mark read whenever the newest message is theirs.
-        if (messages.last().senderId != me.uid) chatRef.update("lastRead.${me.uid}", Timestamp.now())
+        if (messages.last().senderId != me.uid) chatRef.update("lastRead.${me.uid}", FieldValue.serverTimestamp())
     }
 
     fun send() {
         val text = draft.trim().take(1000)
         if (text.isEmpty()) return
         draft = ""
-        val now = Timestamp.now()
+        sendError = null
+        val now = FieldValue.serverTimestamp()
         val batch = FirebaseRepo.db.batch()
         batch.set(messagesRef.document(), mapOf("senderId" to me.uid, "text" to text, "createdAt" to now))
         batch.update(chatRef, mapOf("lastMessage" to text.take(120), "lastSenderId" to me.uid, "lastAt" to now, "lastRead.${me.uid}" to now))
         batch.commit()
             .addOnSuccessListener { Notifications.send(target.otherUid, me.uid, "message", me.fullName, text) }
-            .addOnFailureListener { error = "Message not sent. ${target.otherName} may not be accepting messages." }
+            .addOnFailureListener { sendError = "“${text.take(40)}” wasn't sent. ${target.otherName} may not be accepting messages." }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -179,8 +183,8 @@ fun KonktChatDialog(
                         }
                     }
                 }
-                if (error != null && messages.isNotEmpty()) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                (sendError ?: error?.takeIf { messages.isNotEmpty() })?.let { msg ->
+                    Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 if (blockedByMe) {
                     Text(

@@ -53,8 +53,9 @@ class KonktViewModel : ViewModel() {
     }
 
     fun bindUser(user: UserProfile) {
-        if (currentUser?.uid == user.uid) return
-        currentUser = user
+        val same = currentUser?.uid == user.uid && listeners.isNotEmpty()
+        currentUser = user // keep the latest name/photo for new posts
+        if (same) return
         clearListeners()
         listenToPosts()
         listenToAlumniRequests(user.uid)
@@ -364,22 +365,19 @@ class KonktViewModel : ViewModel() {
     fun decideApplicant(post: KonktPost, applicantId: String, accept: Boolean) {
         val me = currentUser ?: return
         val decision = if (accept) "accepted" else "rejected"
-        val updated = post.applicants.map { if (it.applicantId == applicantId) it.copy(status = decision) else it }
-        val full = post.spots > 0 && updated.count { it.status == "accepted" } >= post.spots
+        val applicant = post.applicants.firstOrNull { it.applicantId == applicantId } ?: return
         val postRef = db.collection("konkt_posts").document(post.id)
-        postRef.update(
-            mapOf(
-                "applicants" to updated.map {
-                    mapOf(
-                        "applicantId" to it.applicantId, "applicantName" to it.applicantName,
-                        "applicantEmail" to it.applicantEmail, "applicantRoll" to it.applicantRoll,
-                        "note" to it.note, "appliedAtMillis" to it.appliedAtMillis, "status" to it.status
-                    )
-                },
-                "status" to if (full) "closed" else post.status
-            )
-        ).addOnSuccessListener {
-            val applicant = updated.first { it.applicantId == applicantId }
+        // Read-modify-write in a transaction: someone applying at the same moment isn't wiped out.
+        db.runTransaction { tx ->
+            val snap = tx.get(postRef)
+            @Suppress("UNCHECKED_CAST")
+            val current = (snap.get("applicants") as? List<Map<String, Any?>>).orEmpty()
+            val updated = current.map { if (it["applicantId"] == applicantId) it + ("status" to decision) else it }
+            val spots = (snap.get("spots") as? Number)?.toInt() ?: 0
+            val full = spots > 0 && updated.count { it["status"] == "accepted" } >= spots
+            tx.update(postRef, mapOf("applicants" to updated, "status" to if (full) "closed" else (snap.getString("status") ?: "open")))
+            full
+        }.addOnSuccessListener { full ->
             if (accept) openChat(post, applicant)
             com.anurag.activestudent.data.Notifications.send(
                 applicantId, me.uid, "decision",
