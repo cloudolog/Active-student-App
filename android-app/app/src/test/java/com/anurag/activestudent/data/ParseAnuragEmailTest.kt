@@ -26,4 +26,11 @@ class ParseAnuragEmailTest {
         assertEquals("", parseAnuragEmail("24eg108c11@anurag.edu.in", dec2026).branch)
         assertEquals("", parseAnuragEmail("someone@gmail.com", dec2026).batch)
     }
+
+    @Test fun searchKeywordsMatchAnyNameWordAndRollPiece() {
+        val kw = searchKeywords("TEJ ROHIT PARUCHURI", "24EG105R02")
+        listOf("tej", "ro", "paru", "paruchuri", "24eg", "105r02", "r02").forEach { assert(it in kw) { it } }
+        listOf("t", "uchuri", "x").forEach { assert(it !in kw) { it } }
+        assertEquals(emptyList<String>(), searchKeywords("", ""))
+    }
 }

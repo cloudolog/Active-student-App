@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.anurag.activestudent.data.FirebaseRepo
 import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.data.safeString
+import com.anurag.activestudent.data.searchKeywords
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,8 +22,8 @@ data class FollowContact(val uid: String, val name: String, val roll: String, va
 
 /** Profile visibility, stored on users/{uid} so other students can respect it. */
 data class Privacy(
-    val isPublic: Boolean = false,
-    val showFullName: Boolean = false,
+    val isPublic: Boolean = true,
+    val showFullName: Boolean = true,
     val showGender: Boolean = false,
     val showRollNo: Boolean = true
 )
@@ -55,6 +56,34 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val listeners = mutableListOf<ListenerRegistration>()
     private var uid: String? = null
     private var me: UserProfile? = null
+    private var privacyLoaded = false
+    private var lastCard: Map<String, Any>? = null
+
+    /**
+     * directory/{uid}: the public search card, built from the profile and privacy switches.
+     * Private profiles have no card (not searchable); hidden name/roll are left off the card.
+     */
+    private fun publishCard() {
+        val u = me ?: return
+        if (!privacyLoaded || u.role != "student") return
+        val p = _uiState.value.privacy
+        val ref = db.collection("directory").document(u.uid)
+        if (!p.isPublic) {
+            if (lastCard != emptyMap<String, Any>()) ref.delete()
+            lastCard = emptyMap()
+            return
+        }
+        val roll = if (p.showRollNo) u.rollNo.uppercase() else ""
+        val name = if (p.showFullName) u.fullName.trim() else ""
+        val card = mapOf(
+            "name" to name.ifBlank { roll.ifBlank { "Student" } },
+            "rollNo" to roll, "year" to u.yearOfStudy, "branch" to u.branch, "photoUrl" to u.photoUrl,
+            "keywords" to searchKeywords(name, roll)
+        )
+        if (card == lastCard) return
+        lastCard = card
+        ref.set(card)
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit { putString("themeMode", mode.name) }
@@ -67,10 +96,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun bindUser(user: UserProfile) {
-        if (uid == user.uid) return
+        if (uid == user.uid) { me = user; return publishCard() } // same account, profile details changed
         clearListeners()
         uid = user.uid
-        this.me = user
+        me = user
         val me = user.uid
 
         listeners += db.collection("users").document(me).addSnapshotListener { snap, _ ->
@@ -78,13 +107,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update {
                 it.copy(
                     privacy = Privacy(
-                        isPublic = snap.getBoolean("isPublic") ?: false,
-                        showFullName = snap.getBoolean("showFullName") ?: false,
+                        isPublic = snap.getBoolean("isPublic") ?: true,
+                        showFullName = snap.getBoolean("showFullName") ?: true,
                         showGender = snap.getBoolean("showGender") ?: false,
                         showRollNo = snap.getBoolean("showRollNo") ?: true
                     )
                 )
             }
+            privacyLoaded = true
+            publishCard()
         }
         listeners += db.collection("follows").whereEqualTo("followeeId", me).addSnapshotListener { snap, err ->
             if (err != null) return@addSnapshotListener _uiState.update { it.copy(errorMessage = err.message) }
@@ -116,18 +147,28 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             .addOnFailureListener { ex -> _uiState.update { it.copy(privacy = old, errorMessage = ex.message ?: "Couldn't save privacy settings.") } }
     }
 
-    /** Prefix search of directory/ by roll number and by name; results merged, self excluded. */
+    /** Word search over directory/ cards by name or roll number; self excluded. */
     fun search(raw: String) {
         _uiState.update { it.copy(searchQuery = raw) }
         val q = raw.trim()
         if (q.length < 2) return _uiState.update { it.copy(searchResults = emptyList()) }
+        // Query on the longest word, then require every word to match (start of a name word, or anywhere in the roll).
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+        if (words.isEmpty()) return _uiState.update { it.copy(searchResults = emptyList()) }
         val dir = db.collection("directory")
+        val byWord = dir.whereArrayContains("keywords", words.maxBy { it.length }).limit(30).get()
+        // Cards saved by older app versions have no keywords: match those on the start of the name or roll.
         val byRoll = dir.orderBy("rollNo").startAt(q.uppercase()).endAt(q.uppercase() + "\uf8ff").limit(15).get()
         val byName = dir.orderBy("nameLower").startAt(q.lowercase()).endAt(q.lowercase() + "\uf8ff").limit(15).get()
-        com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.QuerySnapshot>(byRoll, byName)
-            .addOnSuccessListener { snaps ->
+        com.google.android.gms.tasks.Tasks.whenAllComplete(byWord, byRoll, byName)
+            .addOnSuccessListener { tasks ->
                 if (_uiState.value.searchQuery != raw) return@addOnSuccessListener // a newer search is running
-                val found = snaps.flatMap { it.documents }.distinctBy { it.id }.filter { it.id != uid }.map {
+                val docs = tasks.filter { it.isSuccessful }
+                    .flatMap { (it.result as com.google.firebase.firestore.QuerySnapshot).documents }.distinctBy { it.id }
+                val found = docs.filter { d ->
+                    val kw = d.get("keywords") as? List<*>
+                    d.id != uid && (kw == null || words.all { it in kw })
+                }.map {
                     FollowContact(it.id, it.safeString("name"), it.safeString("rollNo"),
                         listOf(it.safeString("branch"), it.safeString("year")).filter(String::isNotBlank).joinToString(" · "),
                         it.safeString("photoUrl"))
@@ -148,7 +189,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 "followeeYear" to them.year, "followeePhoto" to them.photoUrl,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-        ).addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't follow.") } }
+        ).addOnSuccessListener {
+            val back = _uiState.value.followers.any { it.uid == them.uid }
+            com.anurag.activestudent.data.Notifications.send(them.uid, my.uid, "follow",
+                if (back) "${my.fullName} followed you back" else "${my.fullName} followed you",
+                listOf(my.rollNo, my.yearOfStudy).filter(String::isNotBlank).joinToString(" · "))
+        }.addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't follow.") } }
     }
 
     /** Remove a follower: delete their {them}_{me} edge. */
@@ -170,6 +216,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         listeners.clear()
         uid = null
         me = null
+        privacyLoaded = false
+        lastCard = null
         _uiState.update { it.copy(privacy = Privacy(), followers = emptyList(), following = emptyList(), searchQuery = "", searchResults = emptyList()) }
     }
 

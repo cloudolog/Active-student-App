@@ -63,22 +63,10 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 
-/** Google "G" mark (brand colors are required by Google's sign-in guidelines). */
+/** Official Google "G" mark (res/drawable/ic_google.xml); Google's sign-in guidelines require it unaltered. */
 @Composable
 private fun GoogleLogo(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val stroke = size.minDimension * 0.17f
-        val r = size.minDimension * 0.45f - stroke / 2f
-        val topLeft = Offset(center.x - r, center.y - r)
-        val arc = Size(r * 2, r * 2)
-        fun seg(color: Long, start: Float, sweep: Float) =
-            drawArc(Color(color), start, sweep, useCenter = false, topLeft = topLeft, size = arc, style = Stroke(stroke))
-        seg(0xFFEA4335, 180f, 105f)
-        seg(0xFFFBBC05, 120f, 60f)
-        seg(0xFF34A853, 30f, 90f)
-        seg(0xFF4285F4, -45f, 75f)
-        drawLine(Color(0xFF4285F4), center, Offset(center.x + r + stroke / 2f, center.y), stroke)
-    }
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.anurag.activestudent.R.drawable.ic_google), contentDescription = null, modifier = modifier)
 }
 
 @Composable

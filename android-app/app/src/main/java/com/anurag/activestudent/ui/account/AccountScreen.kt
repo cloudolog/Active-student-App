@@ -27,6 +27,10 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Edit
+import com.anurag.activestudent.ui.components.AppTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.height
@@ -73,7 +77,7 @@ import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.theme.success
 
 @Composable
-fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountViewModel, onSignOut: () -> Unit) {
+fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountViewModel, onSignOut: () -> Unit, onRename: (String) -> Unit) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -84,7 +88,7 @@ fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountVi
         onClearMessages = viewModel::clearMessages
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
-            item { ProfileCard(user, state.privacy.isPublic) }
+            item { ProfileCard(user, state.privacy.isPublic, onRename) }
             item { Segmented(listOf("General", "Account"), section, { section = it }, Modifier.fillMaxWidth()) }
             if (section == 0) {
                 general(state, viewModel)
@@ -117,7 +121,18 @@ fun AccountScreen(user: UserProfile, state: AccountUiState, viewModel: AccountVi
 }
 
 @Composable
-private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
+private fun ProfileCard(user: UserProfile, isPublic: Boolean, onRename: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        var draft by remember { mutableStateOf(user.fullName) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Display name") },
+            text = { AppTextField(value = draft, onValueChange = { draft = it.take(40) }, label = "Name other students see") },
+            confirmButton = { TextButton(onClick = { onRename(draft); editing = false }, enabled = draft.trim().length >= 2) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } }
+        )
+    }
     val role = when {
         FirebaseRepo.isSuperAdmin(user.email) -> "SUPER ADMIN"
         else -> user.role.ifBlank { "student" }.replace('_', ' ').uppercase()
@@ -132,6 +147,9 @@ private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(user.fullName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (university) Icon(Icons.Default.Verified, contentDescription = "Verified student", tint = cs.primary, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { editing = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit name", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
                 }
                 Text(
                     listOf(user.rollNo, role).filter(String::isNotBlank).joinToString(" • "),
@@ -193,7 +211,7 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
         OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             SwitchRow(
                 if (p.isPublic) Icons.Default.Public else Icons.Default.Lock, "Public profile",
-                if (p.isPublic) "Anyone can find and follow you" else "Only followers see your profile",
+                if (p.isPublic) "Anyone can find and follow you" else "Hidden from search — only your followers see you",
                 p.isPublic
             ) { viewModel.setPrivacy(p.copy(isPublic = it)) }
             HorizontalDivider()

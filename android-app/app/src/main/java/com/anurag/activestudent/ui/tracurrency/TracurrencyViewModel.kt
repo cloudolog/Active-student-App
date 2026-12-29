@@ -161,7 +161,7 @@ class TracurrencyViewModel : ViewModel() {
         val debits = (rawExpenseDocs + rawLedgerDocs.filter { it.type == "debit" })
             .sortedByDescending { it.timestampMillis }
 
-        val totalCredits = credits.sumOf { it.amount }
+        val totalCredits = credits.filter { it.status == "Completed" }.sumOf { it.amount }
         val totalDebits = debits.sumOf { it.amount }
         val live = ev.fundsGiven + totalCredits - totalDebits
 
@@ -222,7 +222,8 @@ class TracurrencyViewModel : ViewModel() {
                     "desc" to cleanPurpose,
                     "amount" to amount,
                     "type" to txType,
-                    "status" to "Completed",
+                    // Students' payments wait for the Tracurrency admin to confirm them; admin expenses are final.
+                    "status" to if (isAdmin) "Completed" else "Pending",
                     "paymentMethod" to paymentMethod,
                     "stripePaymentId" to stripePaymentId,
                     "userName" to (user?.fullName?.ifBlank { user.email } ?: "Student"),
@@ -233,7 +234,7 @@ class TracurrencyViewModel : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
-                        successMessage = if (isAdmin) "Expenditure recorded!" else "Contribution paid via UPI — status updated"
+                        successMessage = if (isAdmin) "Expenditure recorded!" else "Contribution submitted — the admin will confirm it shortly"
                     )
                 }
             }
@@ -312,6 +313,11 @@ class TracurrencyViewModel : ViewModel() {
             }
     }
 
+    fun confirmTx(tx: LedgerTx) {
+        db.collection(tx.collection).document(tx.id).update("status", "Completed")
+            .addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't confirm.") } }
+    }
+
     fun deleteTx(tx: LedgerTx) {
         _uiState.update { it.copy(isActionBusy = true, errorMessage = null) }
         db.collection(tx.collection).document(tx.id).delete()
@@ -376,7 +382,8 @@ class TracurrencyViewModel : ViewModel() {
             userEmail = safeString("userEmail"),
             timestampMillis = tsMillis,
             paymentMethod = safeString("paymentMethod"),
-            stripePaymentId = safeString("stripePaymentId")
+            stripePaymentId = safeString("stripePaymentId"),
+            status = safeString("status", "Completed")
         )
     }
 }

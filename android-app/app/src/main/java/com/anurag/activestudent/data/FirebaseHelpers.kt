@@ -177,3 +177,17 @@ fun mapFirebaseAuthError(ex: Exception): String {
     }
 }
 
+
+/**
+ * Search terms for a directory card: every 2+ letter start of each name word ("par" finds
+ * "PARUCHURI"), plus every 2+ character piece of the roll ("105r02", "r02"). Lowercase.
+ */
+fun searchKeywords(name: String, roll: String): List<String> {
+    val out = linkedSetOf<String>()
+    name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).forEach { w ->
+        for (end in 2..w.length) out += w.substring(0, end)
+    }
+    val r = roll.lowercase(Locale.ROOT)
+    for (start in r.indices) for (end in start + 2..r.length) out += r.substring(start, end)
+    return out.toList()
+}

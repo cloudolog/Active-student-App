@@ -192,8 +192,21 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
                 votingVm.bindUser(user)
                 tracurrencyVm.bindUser(user)
                 canteenVm.bindUser(user)
-                accountVm.bindUser(user)
             }
+            // Show this student's new notifications (follows, applications, orders ready) while the app runs.
+            val appContext = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.DisposableEffect(user.uid) {
+                val reg = com.anurag.activestudent.data.Notifications.listen(appContext, user.uid)
+                onDispose { reg.remove() }
+            }
+            val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { }
+            LaunchedEffect(Unit) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+            // Every profile change (name edit, photo) refreshes the student's search card.
+            LaunchedEffect(user) { accountVm.bindUser(user) }
 
             Scaffold(
                 contentWindowInsets = WindowInsets(0),
@@ -201,11 +214,11 @@ private fun ActiveStudentRoot(accountVm: AccountViewModel, accountState: Account
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when {
-                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync)
+                        selected == 0 -> KonktScreen(user, konktVm.uiState.collectAsState().value, konktVm, calendarSync = accountState.calendarSync, followingIds = accountState.following.map { it.uid }.toSet())
                         selected == 1 -> VotingScreen(votingVm.uiState.collectAsState().value, votingVm, user.rollNo)
                         selected == 2 -> TracurrencyScreen(tracurrencyVm.uiState.collectAsState().value, tracurrencyVm)
                         selected == 3 -> CanteenScreen(canteenVm.uiState.collectAsState().value, canteenVm)
-                        else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut)
+                        else -> AccountScreen(user, accountState, accountVm, onSignOut = authVm::signOut, onRename = authVm::updateName)
                     }
                 }
             }

@@ -64,7 +64,8 @@ data class LedgerTx(
     val userEmail: String = "",
     val timestampMillis: Long = 0L,
     val paymentMethod: String = "",
-    val stripePaymentId: String = ""
+    val stripePaymentId: String = "",
+    val status: String = "Completed" // student credits start "Pending" until the admin confirms
 )
 
 data class CanteenItem(
@@ -115,7 +116,8 @@ data class KonktApplicant(
     val applicantEmail: String = "",
     val applicantRoll: String = "",
     val note: String = "",
-    val appliedAtMillis: Long = 0L
+    val appliedAtMillis: Long = 0L,
+    val status: String = "pending" // pending, accepted, rejected
 )
 
 data class KonktPost(
@@ -137,6 +139,7 @@ data class KonktPost(
     val status: String = "open", // open, closed
     val applicantCount: Int = 0,
     val applicants: List<KonktApplicant> = emptyList(),
+    val spots: Int = 0, // people needed; 0 = no limit. The post closes when this many are accepted.
     val createdAtMillis: Long = 0L
 )
 

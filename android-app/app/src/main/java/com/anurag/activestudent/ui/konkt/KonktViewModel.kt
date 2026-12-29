@@ -80,7 +80,8 @@ class KonktViewModel : ViewModel() {
                                 applicantEmail = m["applicantEmail"]?.toString().orEmpty(),
                                 applicantRoll = m["applicantRoll"]?.toString().orEmpty(),
                                 note = m["note"]?.toString().orEmpty(),
-                                appliedAtMillis = (m["appliedAtMillis"] as? Number)?.toLong() ?: 0L
+                                appliedAtMillis = (m["appliedAtMillis"] as? Number)?.toLong() ?: 0L,
+                                status = m["status"]?.toString() ?: "pending"
                             )
                         }
 
@@ -106,6 +107,7 @@ class KonktViewModel : ViewModel() {
                             status = doc.safeString("status", "open"),
                             applicantCount = doc.safeInt("applicantCount", applicantsList.size),
                             applicants = applicantsList,
+                            spots = doc.safeInt("spots", 0),
                             createdAtMillis = doc.safeTimeMillis("createdAtMillis", System.currentTimeMillis())
                         )
                     } catch (e: Exception) {
@@ -265,7 +267,8 @@ class KonktViewModel : ViewModel() {
         compensation: String,
         urgency: String,
         contactMethod: String,
-        contactInfo: String
+        contactInfo: String,
+        spotsStr: String = ""
     ) {
         val user = currentUser ?: run {
             _uiState.update { it.copy(errorMessage = "Please sign in to publish a post.") }
@@ -306,6 +309,7 @@ class KonktViewModel : ViewModel() {
                 "status" to "open",
                 "applicantCount" to 0,
                 "applicants" to emptyList<Map<String, Any>>(),
+                "spots" to (spotsStr.trim().toIntOrNull()?.coerceIn(0, 500) ?: 0),
                 "createdAtMillis" to now
             )
 
@@ -347,6 +351,53 @@ class KonktViewModel : ViewModel() {
             }
     }
 
+    /**
+     * Author accepts or rejects an applicant. Accepting opens a 1-to-1 chat (chats/{postId}_{applicantId})
+     * and closes the post once [KonktPost.spots] people are accepted. The applicant is notified either way.
+     */
+    fun decideApplicant(post: KonktPost, applicantId: String, accept: Boolean) {
+        val me = currentUser ?: return
+        val decision = if (accept) "accepted" else "rejected"
+        val updated = post.applicants.map { if (it.applicantId == applicantId) it.copy(status = decision) else it }
+        val full = post.spots > 0 && updated.count { it.status == "accepted" } >= post.spots
+        val postRef = db.collection("konkt_posts").document(post.id)
+        postRef.update(
+            mapOf(
+                "applicants" to updated.map {
+                    mapOf(
+                        "applicantId" to it.applicantId, "applicantName" to it.applicantName,
+                        "applicantEmail" to it.applicantEmail, "applicantRoll" to it.applicantRoll,
+                        "note" to it.note, "appliedAtMillis" to it.appliedAtMillis, "status" to it.status
+                    )
+                },
+                "status" to if (full) "closed" else post.status
+            )
+        ).addOnSuccessListener {
+            val applicant = updated.first { it.applicantId == applicantId }
+            if (accept) openChat(post, applicant)
+            com.anurag.activestudent.data.Notifications.send(
+                applicantId, me.uid, "decision",
+                if (accept) "You're in: ${post.roleTitle}" else "Update on ${post.roleTitle}",
+                if (accept) "${me.fullName} accepted your application. Open KONKT to chat." else "${me.fullName} went with other applicants this time."
+            )
+            _uiState.update {
+                it.copy(successMessage = if (accept) "Accepted ${applicant.applicantName}" + if (full) " — post is now full and closed." else "" else "Rejected ${applicant.applicantName}")
+            }
+        }.addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't update applicant.") } }
+    }
+
+    /** Author side: make sure the pair's chat exists (accepting creates it; older accepts may predate it). */
+    fun openChat(post: KonktPost, applicant: KonktApplicant) {
+        val me = currentUser ?: return
+        db.collection("chats").document(chatId(me.uid, applicant.applicantId)).set(
+            mapOf(
+                "postId" to post.id, "postTitle" to post.roleTitle, "applicantId" to applicant.applicantId,
+                "members" to listOf(me.uid, applicant.applicantId).sorted(),
+                "names" to mapOf(me.uid to me.fullName, applicant.applicantId to applicant.applicantName)
+            )
+        )
+    }
+
     fun deletePost(postId: String) {
         db.collection("konkt_posts").document(postId)
             .delete()
@@ -370,7 +421,8 @@ class KonktViewModel : ViewModel() {
             "applicantEmail" to user.email,
             "applicantRoll" to user.rollNo,
             "note" to note.trim(),
-            "appliedAtMillis" to System.currentTimeMillis()
+            "appliedAtMillis" to System.currentTimeMillis(),
+            "status" to "pending"
         )
 
         db.collection("konkt_posts").document(postId)
@@ -379,6 +431,10 @@ class KonktViewModel : ViewModel() {
                 "applicantCount", FieldValue.increment(1)
             )
             .addOnSuccessListener {
+                _uiState.value.posts.find { p -> p.id == postId }?.let { post ->
+                    com.anurag.activestudent.data.Notifications.send(post.authorId, user.uid, "apply",
+                        "${user.fullName} applied to your post", "\"${post.roleTitle}\"" + if (note.isNotBlank()) " — ${note.trim()}" else "")
+                }
                 _uiState.update {
                     it.copy(
                         successMessage = "Enrolled & requested \"${_uiState.value.posts.find { p -> p.id == postId }?.roleTitle.orEmpty()}\"",
@@ -459,3 +515,6 @@ class KonktViewModel : ViewModel() {
     }
 }
 
+
+/** One conversation per pair of students, whichever post connected them: "<smaller uid>_<larger uid>". */
+fun chatId(uidA: String, uidB: String) = listOf(uidA, uidB).sorted().joinToString("_")

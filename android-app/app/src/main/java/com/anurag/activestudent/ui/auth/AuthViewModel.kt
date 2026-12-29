@@ -118,7 +118,6 @@ class AuthViewModel : ViewModel() {
                     if (derived.any { (k, v) -> doc.get(k) != v }) {
                         db.collection("users").document(fbUser.uid).set(derived, SetOptions.merge())
                     }
-                    publishDirectoryEntry()
                 }
         }
     }
@@ -127,17 +126,15 @@ class AuthViewModel : ViewModel() {
         auth.addAuthStateListener(authListener)
     }
 
-    /** directory/{uid}: the public card other students search by name or roll to follow. */
-    private fun publishDirectoryEntry() {
-        val u = _uiState.value.user ?: return
-        if (u.role != "student") return
-        db.collection("directory").document(u.uid).set(
-            mapOf(
-                "name" to u.fullName, "nameLower" to u.fullName.trim().lowercase(Locale.ROOT),
-                "rollNo" to u.rollNo.uppercase(Locale.ROOT), "year" to u.yearOfStudy,
-                "branch" to u.branch, "photoUrl" to u.photoUrl
-            )
-        )
+    /** Student-chosen display name; Google sign-in won't overwrite it afterwards (nameEdited). */
+    fun updateName(raw: String) {
+        val user = _uiState.value.user ?: return
+        val name = raw.trim().replace(Regex("\\s+"), " ")
+        if (name.length !in 2..40) return _uiState.update { it.copy(errorMessage = "Name must be 2–40 characters.") }
+        db.collection("users").document(user.uid)
+            .set(mapOf("fullName" to name, "name" to name, "nameEdited" to true), SetOptions.merge())
+            .addOnSuccessListener { _uiState.update { s -> s.copy(user = s.user?.copy(fullName = name)) } }
+            .addOnFailureListener { ex -> _uiState.update { it.copy(errorMessage = ex.message ?: "Couldn't save name.") } }
     }
 
     override fun onCleared() {
@@ -252,11 +249,14 @@ class AuthViewModel : ViewModel() {
             "lastLogin" to Timestamp.now()
         )
 
-        db.collection("users").document(fbUser.uid)
-            .set(userDoc, SetOptions.merge())
-            .addOnCompleteListener {
-                _uiState.update { it.copy(isLoading = false) }
-            }
+        val ref = db.collection("users").document(fbUser.uid)
+        ref.get().continueWithTask { existing ->
+            // Keep a name the student set themselves.
+            if (existing.result?.getBoolean("nameEdited") == true) { userDoc.remove("fullName"); userDoc.remove("name") }
+            ref.set(userDoc, SetOptions.merge())
+        }.addOnCompleteListener {
+            _uiState.update { it.copy(isLoading = false) }
+        }
     }
 
     private fun handleGoogleAuthFailure(ex: Exception) {

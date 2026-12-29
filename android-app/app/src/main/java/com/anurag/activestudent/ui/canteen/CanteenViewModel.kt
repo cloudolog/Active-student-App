@@ -240,6 +240,7 @@ class CanteenViewModel : ViewModel() {
         }
 
         db.runTransaction { tx ->
+            val orderRef = db.collection("canteen_orders").document()
             val stockUpdates = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Int>>()
             for (cItem in cartSnapshot) {
                 val menuRef = db.collection("canteen_menu").document(cItem.id)
@@ -253,10 +254,10 @@ class CanteenViewModel : ViewModel() {
             }
 
             for ((ref, newStock) in stockUpdates) {
-                tx.update(ref, "stock", newStock)
+                // lastOrderId lets the security rules check this drop matches the order's quantity.
+                tx.update(ref, mapOf("stock" to newStock, "lastOrderId" to orderRef.id))
             }
 
-            val orderRef = db.collection("canteen_orders").document()
             tx.set(
                 orderRef,
                 mapOf(
@@ -265,6 +266,7 @@ class CanteenViewModel : ViewModel() {
                     "userName" to user.fullName,
                     "userEmail" to user.email,
                     "items" to serializedItems,
+                    "qtyByItem" to cartSnapshot.associate { it.id to it.qty },
                     "totalAmount" to totalWithGst,
                     "status" to "pending",
                     "timestamp" to now,
@@ -330,6 +332,12 @@ class CanteenViewModel : ViewModel() {
                 )
             )
             .addOnSuccessListener {
+                if (newStatus == "ready") {
+                    _uiState.value.adminActiveOrders.find { it.docId == docId }?.let { o ->
+                        com.anurag.activestudent.data.Notifications.send(o.userId, currentUser?.uid.orEmpty(), "order_ready",
+                            "Your order is ready", "${o.orderId} is ready for pickup at the canteen counter.")
+                    }
+                }
                 _uiState.update {
                     it.copy(isActionBusy = false, successMessage = "Order marked as ${newStatus.uppercase()}.")
                 }

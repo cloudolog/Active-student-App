@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.AlertDialog
@@ -260,7 +261,7 @@ private fun LedgerEntry(tx: LedgerTx, trailing: (@Composable () -> Unit)? = null
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            MetaText(listOf(if (credit) "CREDIT" else "DEBIT", tx.dateStr).filter(String::isNotBlank).joinToString(" • "))
+            MetaText(listOf(if (credit) "CREDIT" else "DEBIT", if (tx.status == "Pending") "PENDING" else "", tx.dateStr).filter(String::isNotBlank).joinToString(" • "))
         }
         Text(
             "${if (credit) "+" else "-"}${formatRupees(tx.amount)}",
@@ -288,7 +289,7 @@ private fun EventDetail(event: TracurrencyEvent, state: TracurrencyUiState, view
         }
         AppTabs(listOf("Ledger", "Expense", "Analytics"), tab) { tab = it }
         when (tab) {
-            0 -> LedgerTab(state.credits, state.debits, viewModel::deleteTx)
+            0 -> LedgerTab(state.credits, state.debits, viewModel::deleteTx, viewModel::confirmTx)
             1 -> AdminTab(event, state.isActionBusy, viewModel)
             else -> AnalyticsTab(state.credits)
         }
@@ -296,7 +297,7 @@ private fun EventDetail(event: TracurrencyEvent, state: TracurrencyUiState, view
 }
 
 @Composable
-private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, onDelete: (LedgerTx) -> Unit) {
+private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, onDelete: (LedgerTx) -> Unit, onConfirm: (LedgerTx) -> Unit) {
     var showCredits by remember { mutableStateOf(true) }
     val list = if (showCredits) credits else debits
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -309,6 +310,7 @@ private fun LedgerTab(credits: List<LedgerTx>, debits: List<LedgerTx>, onDelete:
         }
         items(list, key = { "${it.collection}_${it.id}" }) { tx ->
             LedgerEntry(tx) {
+                if (tx.status == "Pending") IconButton(onClick = { onConfirm(tx) }) { Icon(Icons.Default.CheckCircle, contentDescription = "Confirm payment", tint = MaterialTheme.colorScheme.primary) }
                 IconButton(onClick = { onDelete(tx) }) { Icon(Icons.Default.Delete, contentDescription = "Reverse", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }

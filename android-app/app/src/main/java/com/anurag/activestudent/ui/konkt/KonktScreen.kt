@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.anurag.activestudent.data.AlumniProfile
+import com.anurag.activestudent.data.KonktApplicant
 import com.anurag.activestudent.data.KonktPost
 import com.anurag.activestudent.data.UserProfile
 import com.anurag.activestudent.ui.components.AppCard
@@ -81,7 +82,7 @@ import com.anurag.activestudent.ui.theme.muted
 import com.anurag.activestudent.ui.theme.primaryBright
 import com.anurag.activestudent.ui.theme.success
 
-private val FeedCategories = listOf("All", "Project", "Event", "Doubt Session")
+private val FeedCategories = listOf("All", "Following", "Project", "Event", "Doubt Session")
 private val PostCategories = FeedCategories.drop(1)
 
 private fun Context.email(to: String, subject: String) {
@@ -113,9 +114,18 @@ fun KonktScreen(
     user: UserProfile,
     state: KonktUiState,
     viewModel: KonktViewModel,
-    calendarSync: Boolean
+    calendarSync: Boolean,
+    followingIds: Set<String> = emptySet()
 ) {
     val context = LocalContext.current
+    var chat by remember { mutableStateOf<ChatTarget?>(null) }
+    // Author chats with an applicant; an applicant chats with the post's author. Same pair = same conversation.
+    val openChat: (KonktPost, KonktApplicant) -> Unit = { post, app ->
+        chat = if (post.authorId == user.uid) {
+            viewModel.openChat(post, app)
+            ChatTarget(chatId(user.uid, app.applicantId), post.roleTitle, app.applicantId, app.applicantName)
+        } else ChatTarget(chatId(user.uid, post.authorId), post.roleTitle, post.authorId, post.authorName)
+    }
     val apply: (KonktPost, String) -> Unit = { post, note ->
         viewModel.applyToPost(post.id, note)
         if (calendarSync && post.category.equals("Event", ignoreCase = true)) context.addToCalendar(post)
@@ -132,8 +142,8 @@ fun KonktScreen(
     ) {
         AppTabs(listOf("General Feed", "Create & History", "Alumni Connect"), state.selectedSection, viewModel::setSection)
         when (state.selectedSection) {
-            0 -> FeedSection(state, viewModel, user, apply)
-            1 -> CreateSection(state, viewModel, user)
+            0 -> FeedSection(state, viewModel, user, apply, followingIds, openChat)
+            1 -> CreateSection(state, viewModel, user, openChat)
             else -> AlumniSection(state, viewModel)
         }
     }
@@ -144,9 +154,11 @@ fun KonktScreen(
             currentUser = user,
             onDismiss = { viewModel.selectPostForDetail(null) },
             onApply = { note -> apply(post, note) },
+            onChat = { app -> viewModel.selectPostForDetail(null); openChat(post, app) },
             onEmail = { context.email(post.contactInfo.ifBlank { post.authorEmail }, "Regarding KONKT: ${post.roleTitle}") }
         )
     }
+    chat?.let { KonktChatDialog(it, user) { chat = null } }
     state.selectedAlumniForRequest?.let { alumni ->
         AlumniRequestDialog(
             alumni = alumni,
@@ -160,10 +172,19 @@ fun KonktScreen(
 // ---------- Feed ----------
 
 @Composable
-private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: UserProfile, onApply: (KonktPost, String) -> Unit) {
+private fun FeedSection(
+    state: KonktUiState,
+    viewModel: KonktViewModel,
+    user: UserProfile,
+    onApply: (KonktPost, String) -> Unit,
+    followingIds: Set<String>,
+    onChat: (KonktPost, KonktApplicant) -> Unit
+) {
     val q = state.searchQuery.trim()
+    val following = state.selectedCategory == "Following"
     val posts = state.posts.filter { post ->
-        (state.selectedCategory == "All" || post.category.equals(state.selectedCategory, ignoreCase = true)) &&
+        (state.selectedCategory == "All" || (following && post.authorId in followingIds) ||
+            post.category.equals(state.selectedCategory, ignoreCase = true)) &&
             (q.isEmpty() || listOf(post.roleTitle, post.description, post.authorName).any { it.contains(q, ignoreCase = true) } ||
                 post.requiredSkills.any { it.contains(q, ignoreCase = true) })
     }
@@ -182,6 +203,9 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
 
         when {
             state.isLoading -> item { LoadingBox("Loading openings…") }
+            posts.isEmpty() && following -> item {
+                EmptyState(Icons.Default.SearchOff, "Nothing from people you follow yet", "Follow students from Account → Find people to see their posts here.")
+            }
             posts.isEmpty() -> item {
                 EmptyState(Icons.Default.SearchOff, "No matching openings", "Try adjusting your search or switching category filters.")
             }
@@ -191,7 +215,8 @@ private fun FeedSection(state: KonktUiState, viewModel: KonktViewModel, user: Us
                     uid = user.uid,
                     onOpen = { viewModel.selectPostForDetail(post) },
                     onApply = { onApply(post, "") },
-                    onManage = { viewModel.setSection(1) }
+                    onManage = { viewModel.setSection(1) },
+                    onChat = { app -> onChat(post, app) }
                 )
             }
         }
@@ -230,8 +255,9 @@ private fun MetaLine(label: String, value: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onApply: () -> Unit, onManage: () -> Unit) {
+private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onApply: () -> Unit, onManage: () -> Unit, onChat: (KonktApplicant) -> Unit) {
     val dot = post.dot(uid)
+    val mine = post.applicants.firstOrNull { it.applicantId == uid }
     AppCard(onClick = onOpen) {
         CardTitleRow(post.roleTitle, dot)
         val tags = post.requiredSkills.ifEmpty { listOf(post.category) }
@@ -246,7 +272,9 @@ private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onApply: 
             right = {
                 when {
                     post.authorId == uid -> BlueButton("Manage (${post.applicantCount})", onManage, completed = true)
-                    dot == DotStatus.Done -> BlueButton("Enrolled ✓", onOpen, completed = true)
+                    mine?.status == "accepted" -> BlueButton("Chat →", { onChat(mine) })
+                    mine?.status == "rejected" -> BlueButton("Not selected", onOpen, completed = true)
+                    dot == DotStatus.Done -> BlueButton("Applied ✓", onOpen, completed = true)
                     dot != DotStatus.Closed -> BlueButton(if (post.category == "Doubt Session") "Connect →" else "Apply →", onApply)
                 }
             }
@@ -257,7 +285,7 @@ private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onApply: 
 // ---------- Create & history ----------
 
 @Composable
-private fun CreateSection(state: KonktUiState, viewModel: KonktViewModel, user: UserProfile) {
+private fun CreateSection(state: KonktUiState, viewModel: KonktViewModel, user: UserProfile, onChat: (KonktPost, KonktApplicant) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = ListSpacing) {
         item { CreatePostForm(state.isPublishing, user, viewModel::createPost) }
         item {
@@ -274,7 +302,9 @@ private fun CreateSection(state: KonktUiState, viewModel: KonktViewModel, user: 
                 MyPostCard(
                     post = post,
                     onToggle = { viewModel.togglePostStatus(post.id, post.status) },
-                    onDelete = { viewModel.deletePost(post.id) }
+                    onDelete = { viewModel.deletePost(post.id) },
+                    onDecide = { app, accept -> viewModel.decideApplicant(post, app.applicantId, accept) },
+                    onChat = { app -> onChat(post, app) }
                 )
             }
         }
@@ -285,8 +315,9 @@ private fun CreateSection(state: KonktUiState, viewModel: KonktViewModel, user: 
 private fun CreatePostForm(
     isPublishing: Boolean,
     user: UserProfile,
-    onSubmit: (String, String, String, String, String, String, String, String) -> Unit
+    onSubmit: (String, String, String, String, String, String, String, String, String) -> Unit
 ) {
+    var spots by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Project") }
     var urgent by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -311,11 +342,16 @@ private fun CreatePostForm(
             AppTextField(value = title, onValueChange = { title = it }, label = "Role Title", placeholder = "e.g. Kotlin Compose UI Developer")
             AppTextField(value = skills, onValueChange = { skills = it }, label = "Skills (comma separated)", placeholder = "Kotlin, Material 3, REST API")
             AppTextField(value = bounty, onValueChange = { bounty = it }, label = "Bounty / Perks", placeholder = "₹1,000 bounty + Certificate")
+            AppTextField(
+                value = spots, onValueChange = { spots = it.filter(Char::isDigit).take(3) },
+                label = "People needed (optional)", placeholder = "e.g. 2 — closes when this many are accepted",
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+            )
             BlueButton(
                 text = if (isPublishing) "Publishing…" else "Publish to General Feed",
                 onClick = {
-                    onSubmit(category, title, "", skills, bounty, if (urgent) "Urgent" else "This Week", "Email", user.email)
-                    title = ""; skills = ""; bounty = ""
+                    onSubmit(category, title, "", skills, bounty, if (urgent) "Urgent" else "This Week", "Email", user.email, spots)
+                    title = ""; skills = ""; bounty = ""; spots = ""
                 },
                 size = BtnSize.Full,
                 enabled = !isPublishing && title.isNotBlank()
@@ -326,7 +362,13 @@ private fun CreatePostForm(
 
 /** Mockup history card; tap to reveal manage actions and applicants. */
 @Composable
-private fun MyPostCard(post: KonktPost, onToggle: () -> Unit, onDelete: () -> Unit) {
+private fun MyPostCard(
+    post: KonktPost,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onDecide: (KonktApplicant, Boolean) -> Unit,
+    onChat: (KonktApplicant) -> Unit
+) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -335,6 +377,8 @@ private fun MyPostCard(post: KonktPost, onToggle: () -> Unit, onDelete: () -> Un
     AppCard(onClick = { expanded = !expanded }) {
         CardTitleRow(post.roleTitle, if (!isOpen) DotStatus.Closed else if (post.urgency == "Urgent") DotStatus.Urgent else DotStatus.Open)
         MetaText("${post.category} • ${post.deadlineText} • Bounty: ${post.compensation.ifBlank { "Collaboration" }}")
+        val accepted = post.applicants.count { it.status == "accepted" }
+        MetaText(if (post.spots > 0) "$accepted of ${post.spots} accepted · ${post.applicants.size} applied" else "$accepted accepted · ${post.applicants.size} applied")
         if (expanded) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (post.applicants.isEmpty()) {
@@ -347,7 +391,14 @@ private fun MyPostCard(post: KonktPost, onToggle: () -> Unit, onDelete: () -> Un
                         if (app.note.isNotBlank()) Text("“${app.note}”", style = MaterialTheme.typography.bodyMedium)
                         MetaText(app.applicantEmail)
                     }
-                    TextButton(onClick = { context.email(app.applicantEmail, "Regarding your application for ${post.roleTitle}") }) { Text("Email") }
+                    when (app.status) {
+                        "accepted" -> TextButton(onClick = { onChat(app) }) { Text("Chat") }
+                        "rejected" -> Text("Rejected", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                        else -> {
+                            TextButton(onClick = { onDecide(app, false) }) { Text("Reject", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { onDecide(app, true) }) { Text("Accept") }
+                        }
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -413,8 +464,10 @@ private fun PostDetailDialog(
     currentUser: UserProfile,
     onDismiss: () -> Unit,
     onApply: (String) -> Unit,
+    onChat: (KonktApplicant) -> Unit,
     onEmail: () -> Unit
 ) {
+    val myApplication = post.applicants.firstOrNull { it.applicantId == currentUser.uid }
     val isAuthor = post.authorId == currentUser.uid
     val canApply = !isAuthor && post.status == "open"
     var note by remember { mutableStateOf("") }
@@ -444,7 +497,9 @@ private fun PostDetailDialog(
             }
         },
         confirmButton = {
-            if (canApply) {
+            if (myApplication?.status == "accepted") {
+                Button(onClick = { onChat(myApplication) }) { Text("Chat with ${post.authorName.substringBefore(' ')}") }
+            } else if (canApply) {
                 Button(onClick = { onApply(note); applied = true }, enabled = !applied) { Text(if (applied) "Applied" else "Send interest") }
             } else {
                 TextButton(onClick = onDismiss) { Text("Close") }
