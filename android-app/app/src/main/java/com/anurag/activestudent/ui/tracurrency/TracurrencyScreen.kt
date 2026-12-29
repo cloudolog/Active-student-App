@@ -1,5 +1,6 @@
 package com.anurag.activestudent.ui.tracurrency
 
+import com.anurag.activestudent.data.parseAnuragEmail
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -348,8 +349,6 @@ private fun AdminTab(event: TracurrencyEvent, isBusy: Boolean, viewModel: Tracur
     }
 }
 
-private val AnuragEmail = Regex("^(\\d{2})eg105([a-z])(\\d{2})@anurag\\.edu\\.in$")
-private val BatchLabels = mapOf("26" to "1st year", "25" to "2nd year", "24" to "3rd year", "23" to "4th year")
 
 @Composable
 private fun AnalyticsTab(credits: List<LedgerTx>) {
@@ -362,16 +361,16 @@ private fun AnalyticsTab(credits: List<LedgerTx>) {
         var count = 0
         val breakdown = linkedMapOf<String, Int>()
         credits.forEach { tx ->
-            val m = AnuragEmail.matchEntire(tx.userEmail.trim().lowercase(Locale.ROOT))
-            if (m != null) {
-                val batch = m.groupValues[1]
-                val sec = m.groupValues[2].uppercase(Locale.ROOT)
+            val m = parseAnuragEmail(tx.userEmail)
+            if (m.batch.isNotBlank()) {
+                val batch = m.batch
+                val sec = m.section
                 if ((year.isBlank() || batch == year) && (section.isBlank() || sec == section)) {
                     total += tx.amount
                     count++
                 }
                 val key = when {
-                    year.isBlank() -> BatchLabels[batch] ?: "Batch $batch"
+                    year.isBlank() -> "${m.yearOfStudy} ($batch)"
                     batch == year -> "Section $sec"
                     else -> null
                 }

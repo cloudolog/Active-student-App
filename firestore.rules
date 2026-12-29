@@ -46,6 +46,12 @@ service cloud.firestore {
       }
     }
 
+    // Public search card (name, roll, year, branch, photo) so students can find each other to follow.
+    match /directory/{userId} {
+      allow read: if signedIn();
+      allow write: if uid() == userId;
+    }
+
     match /follows/{edgeId} {
       allow read, delete: if signedIn()
         && (resource.data.followerId == uid() || resource.data.followeeId == uid());

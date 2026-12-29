@@ -44,6 +44,8 @@ class AuthViewModel : ViewModel() {
             val fallbackName = fbUser.displayName?.takeIf { it.isNotBlank() }
                 ?: email.substringBefore("@").ifBlank { "Student" }
             val meta = parseAnuragEmail(email)
+            val fromEmail = meta.batch.isNotBlank() // university address: email is the source of truth for roll/branch/year
+            val googlePhoto = fbUser.photoUrl?.toString().orEmpty()
             val role = when {
                 FirebaseRepo.isSuperAdmin(email) -> "super_admin"
                 FirebaseRepo.isVotingAdmin(email) -> "voting_admin"
@@ -68,7 +70,9 @@ class AuthViewModel : ViewModel() {
                         rollNo = defaultRoll,
                         yearOfStudy = meta.yearOfStudy.ifBlank { "Student" },
                         section = meta.section.ifBlank { "General" },
-                        batch = meta.batch.ifBlank { "2026" }
+                        batch = meta.batch.ifBlank { "2026" },
+                        branch = meta.branch,
+                        photoUrl = googlePhoto
                     )
                 )
             }
@@ -92,19 +96,48 @@ class AuthViewModel : ViewModel() {
                                     fullName = dbName,
                                     rollNo = rollNo,
                                     role = effectiveRole,
-                                    yearOfStudy = doc.safeString("yearOfStudy").ifBlank { cur.yearOfStudy },
-                                    section = doc.safeString("section").ifBlank { cur.section },
-                                    batch = doc.safeString("batch").ifBlank { cur.batch }
+                                    yearOfStudy = if (fromEmail) cur.yearOfStudy else doc.safeString("yearOfStudy").ifBlank { cur.yearOfStudy },
+                                    section = if (fromEmail) cur.section else doc.safeString("section").ifBlank { cur.section },
+                                    batch = if (fromEmail) cur.batch else doc.safeString("batch").ifBlank { cur.batch },
+                                    branch = if (fromEmail) cur.branch else doc.safeString("branch"),
+                                    photoUrl = googlePhoto.ifBlank { doc.safeString("photoUrl") }
                                 )
                             )
                         }
                     }
+                    // Keep the saved profile current: the year moves up each July, the Google photo can change.
+                    val derived = buildMap<String, Any> {
+                        if (googlePhoto.isNotBlank()) put("photoUrl", googlePhoto)
+                        if (fromEmail) {
+                            put("yearOfStudy", meta.yearOfStudy)
+                            put("section", meta.section)
+                            put("batch", meta.batch)
+                            put("branch", meta.branch)
+                        }
+                    }
+                    if (derived.any { (k, v) -> doc.get(k) != v }) {
+                        db.collection("users").document(fbUser.uid).set(derived, SetOptions.merge())
+                    }
+                    publishDirectoryEntry()
                 }
         }
     }
 
     init {
         auth.addAuthStateListener(authListener)
+    }
+
+    /** directory/{uid}: the public card other students search by name or roll to follow. */
+    private fun publishDirectoryEntry() {
+        val u = _uiState.value.user ?: return
+        if (u.role != "student") return
+        db.collection("directory").document(u.uid).set(
+            mapOf(
+                "name" to u.fullName, "nameLower" to u.fullName.trim().lowercase(Locale.ROOT),
+                "rollNo" to u.rollNo.uppercase(Locale.ROOT), "year" to u.yearOfStudy,
+                "branch" to u.branch, "photoUrl" to u.photoUrl
+            )
+        )
     }
 
     override fun onCleared() {
@@ -214,6 +247,8 @@ class AuthViewModel : ViewModel() {
             "yearOfStudy" to meta.yearOfStudy.ifBlank { "Student" },
             "section" to meta.section.ifBlank { "General" },
             "batch" to meta.batch.ifBlank { "2026" },
+            "branch" to meta.branch,
+            "photoUrl" to fbUser.photoUrl?.toString().orEmpty(),
             "lastLogin" to Timestamp.now()
         )
 
@@ -323,6 +358,7 @@ class AuthViewModel : ViewModel() {
                     "role" to role,
                     "hasVoted" to false,
                     "batch" to meta.batch.ifBlank { "2026" },
+                    "branch" to meta.branch,
                     "section" to meta.section.ifBlank { "General" },
                     "yearOfStudy" to meta.yearOfStudy.ifBlank { "Student" },
                     "shortRoll" to meta.shortRoll.ifBlank { rollNo.takeLast(4) }
@@ -339,7 +375,8 @@ class AuthViewModel : ViewModel() {
                                     rollNo = rollNo,
                                     yearOfStudy = meta.yearOfStudy.ifBlank { "Student" },
                                     section = meta.section.ifBlank { "General" },
-                                    batch = meta.batch.ifBlank { "2026" }
+                                    batch = meta.batch.ifBlank { "2026" },
+                                    branch = meta.branch
                                 )
                             )
                         }

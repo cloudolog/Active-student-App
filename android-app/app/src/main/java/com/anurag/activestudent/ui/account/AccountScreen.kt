@@ -68,6 +68,7 @@ import com.anurag.activestudent.ui.components.AvatarOrImage
 import com.anurag.activestudent.ui.components.ConfirmDialog
 import com.anurag.activestudent.ui.components.ListPadding
 import com.anurag.activestudent.ui.components.ListSpacing
+import com.anurag.activestudent.ui.components.SearchField
 import com.anurag.activestudent.ui.components.StatusPill
 import com.anurag.activestudent.ui.theme.success
 
@@ -125,7 +126,7 @@ private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
     val university = user.email.endsWith("@anurag.edu.in", ignoreCase = true)
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarOrImage(url = "", name = user.fullName, modifier = Modifier.size(52.dp))
+            AvatarOrImage(url = user.photoUrl, name = user.fullName, modifier = Modifier.size(52.dp), isCircle = true)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -141,7 +142,7 @@ private fun ProfileCard(user: UserProfile, isPublic: Boolean) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        listOf(if (university) "Anurag University" else user.email, user.yearOfStudy).filter(String::isNotBlank).joinToString(" • "),
+                        listOf(user.branch.ifBlank { if (university) "Anurag University" else user.email }, user.yearOfStudy).filter(String::isNotBlank).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.muted,
                         maxLines = 1,
@@ -203,11 +204,27 @@ private fun LazyListScope.account(state: AccountUiState, viewModel: AccountViewM
             SwitchRow(Icons.Default.Tag, "Show roll number", null, p.showRollNo) { viewModel.setPrivacy(p.copy(showRollNo = it)) }
         }
     }
-    item {
-        ContactSection(Icons.Outlined.Group, "Followers", state.followers, "No followers yet", "Remove", MaterialTheme.colorScheme.error, viewModel::removeFollower)
+    val followingIds = state.following.map(FollowContact::uid).toSet()
+    item { SectionHeader("Find people") }
+    item { SearchField(state.searchQuery, viewModel::search, "Search by name or roll number", Modifier.fillMaxWidth()) }
+    if (state.searchQuery.trim().length >= 2) item {
+        ContactCard(state.searchResults, "No students found") { c ->
+            if (c.uid in followingIds) TextButton(onClick = { viewModel.unfollow(c.uid) }) { Text("Following") }
+            else Button(onClick = { viewModel.follow(c) }) { Text("Follow") }
+        }
     }
     item {
-        ContactSection(Icons.Outlined.PersonAdd, "Following", state.following, "You're not following anyone", "Unfollow", MaterialTheme.colorScheme.primary, viewModel::unfollow)
+        ContactSection(Icons.Outlined.Group, "Followers", state.followers, "No followers yet") { c ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (c.uid !in followingIds) Button(onClick = { viewModel.follow(c) }) { Text("Follow back") }
+                TextButton(onClick = { viewModel.removeFollower(c.uid) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove") }
+            }
+        }
+    }
+    item {
+        ContactSection(Icons.Outlined.PersonAdd, "Following", state.following, "You're not following anyone") { c ->
+            TextButton(onClick = { viewModel.unfollow(c.uid) }) { Text("Unfollow") }
+        }
     }
 }
 
@@ -217,9 +234,7 @@ private fun ContactSection(
     title: String,
     contacts: List<FollowContact>,
     emptyText: String,
-    actionLabel: String,
-    actionColor: Color,
-    onAction: (String) -> Unit
+    action: @Composable (FollowContact) -> Unit
 ) {
     var expanded by rememberSaveable(title) { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,7 +247,12 @@ private fun ContactSection(
             Text("$title (${contacts.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse" else "Expand")
         }
-        if (expanded) {
+        if (expanded) ContactCard(contacts, emptyText, action)
+    }
+}
+
+@Composable
+private fun ContactCard(contacts: List<FollowContact>, emptyText: String, action: @Composable (FollowContact) -> Unit) {
             OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 if (contacts.isEmpty()) {
                     ListItem(
@@ -245,18 +265,12 @@ private fun ContactSection(
                     ListItem(
                         headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(listOf(c.roll, c.year).filter(String::isNotBlank).joinToString(" · ")) },
-                        leadingContent = { AvatarOrImage(url = "", name = c.name, modifier = Modifier.size(40.dp), isCircle = true) },
-                        trailingContent = {
-                            TextButton(onClick = { onAction(c.uid) }, colors = ButtonDefaults.textButtonColors(contentColor = actionColor)) {
-                                Text(actionLabel)
-                            }
-                        },
+                        leadingContent = { AvatarOrImage(url = c.photoUrl, name = c.name, modifier = Modifier.size(40.dp), isCircle = true) },
+                        trailingContent = { action(c) },
                         colors = Transparent
                     )
                 }
             }
-        }
-    }
 }
 
 @Composable

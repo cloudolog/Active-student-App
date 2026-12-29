@@ -840,7 +840,8 @@ fun AvatarOrImage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 loading = { fallback() },
-                error = { fallback() }
+                error = { fallback() },
+                onError = { android.util.Log.w("Avatar", "Couldn't load $url", it.result.throwable) }
             )
         } else {
             fallback()

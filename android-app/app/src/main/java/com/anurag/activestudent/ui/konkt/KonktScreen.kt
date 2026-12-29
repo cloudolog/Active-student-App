@@ -240,7 +240,7 @@ private fun PostCard(post: KonktPost, uid: String, onOpen: () -> Unit, onApply: 
         }
         CardBottom(
             left = {
-                MetaLine("Posted by", listOf(post.authorName, post.authorYear).filter(String::isNotBlank).joinToString(" • "))
+                MetaLine("Posted by", listOf(post.authorName, post.authorBranch, post.authorYear).filter(String::isNotBlank).joinToString(" • "))
                 MetaLine("Bounty:", post.compensation.ifBlank { "Collaboration" })
             },
             right = {
@@ -426,7 +426,7 @@ private fun PostDetailDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatusPill(post.category, categoryColor(post.category))
-                Text("${post.authorName} (${post.authorRoll}) · ${post.authorYear}", style = MaterialTheme.typography.labelLarge)
+                Text(listOf("${post.authorName} (${post.authorRoll})", post.authorBranch, post.authorYear).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.labelLarge)
                 Text(post.description, style = MaterialTheme.typography.bodyMedium)
                 if (post.requiredSkills.isNotEmpty()) DetailRow("Skills", post.requiredSkills.joinToString(", "))
                 DetailRow("Perks", post.compensation.ifBlank { "Collaboration" })

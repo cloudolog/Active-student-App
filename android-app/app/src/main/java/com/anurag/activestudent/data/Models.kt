@@ -8,7 +8,9 @@ data class UserProfile(
     val role: String = "student",
     val yearOfStudy: String = "",
     val section: String = "",
-    val batch: String = ""
+    val batch: String = "",
+    val branch: String = "",
+    val photoUrl: String = ""
 )
 
 data class ElectionRoom(
@@ -103,7 +105,8 @@ data class AnuragEmailMeta(
     val batch: String = "",
     val section: String = "",
     val yearOfStudy: String = "Unknown",
-    val shortRoll: String = ""
+    val shortRoll: String = "",
+    val branch: String = ""
 )
 
 data class KonktApplicant(
@@ -122,6 +125,7 @@ data class KonktPost(
     val authorEmail: String = "",
     val authorRoll: String = "",
     val authorYear: String = "",
+    val authorBranch: String = "",
     val category: String = "Project", // Project, Event, Doubt Session, Alumni Connect
     val roleTitle: String = "",
     val description: String = "",

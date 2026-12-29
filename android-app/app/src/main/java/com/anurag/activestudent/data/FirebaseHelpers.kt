@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -87,27 +88,46 @@ fun DocumentSnapshot.safeTimeMillis(field: String, default: Long = 0L): Long {
     }
 }
 
-private val ANURAG_EMAIL_REGEX = Regex("^(\\d{2})eg105([a-z])(\\d{2})@anurag\\.edu\\.in$")
+// <batch>eg<1|5><branch><section><roll>@anurag.edu.in, e.g. 24eg105r62 = 2024 batch, regular, CSE, section R, roll 62
+private val ANURAG_EMAIL_REGEX = Regex("^(\\d{2})eg([15])(\\d{2})([a-z])([0-9a-z]{2})@anurag\\.edu\\.in$")
 
-fun parseAnuragEmail(email: String): AnuragEmailMeta {
+private val ANURAG_BRANCHES = mapOf(
+    "01" to "Civil Engineering",
+    "02" to "EEE",
+    "03" to "Mechanical",
+    "04" to "ECE",
+    "05" to "CSE",
+    "06" to "Artificial Intelligence",
+    "07" to "AI & ML",
+    "09" to "CSE – Cyber Security",
+    "10" to "CSE – Data Science",
+    "11" to "Electronics & Computer Engineering",
+    "12" to "Information Technology"
+)
+
+/**
+ * Roll, branch and year from a university email. Year counts from the batch in the email
+ * (lateral entry uses the same batch number as its class) and rolls over each July.
+ */
+fun parseAnuragEmail(email: String, now: Calendar = Calendar.getInstance()): AnuragEmailMeta {
     val match = ANURAG_EMAIL_REGEX.matchEntire(email.trim().lowercase(Locale.ROOT))
         ?: return AnuragEmailMeta()
-    val batch = match.groupValues[1]
-    val section = match.groupValues[2].uppercase(Locale.ROOT)
-    val shortRoll = match.groupValues[3]
-    val year = when (batch.toIntOrNull()) {
-        26 -> "1st Year"
-        25 -> "2nd Year"
-        24 -> "3rd Year"
-        23 -> "4th Year"
-        22 -> "4th Year"
-        else -> "Alumni"
-    }
+    val (batch, entry, branchCode, section, shortRoll) = match.destructured
+    val academicStart = now.get(Calendar.YEAR) - if (now.get(Calendar.MONTH) >= Calendar.JULY) 0 else 1
+    val year = academicStart - (2000 + batch.toInt()) + 1
+    val branch = ANURAG_BRANCHES[branchCode]?.let { if (entry == "5") "$it (Lateral Entry)" else it }.orEmpty()
     return AnuragEmailMeta(
         batch = batch,
-        section = section,
-        yearOfStudy = year,
-        shortRoll = shortRoll
+        section = section.uppercase(Locale.ROOT),
+        yearOfStudy = when {
+            year <= 1 -> "1st Year"
+            year == 2 -> "2nd Year"
+            year == 3 -> "3rd Year"
+            year == 4 -> "4th Year"
+            else -> "Alumni"
+        },
+        shortRoll = shortRoll,
+        branch = branch
     )
 }
 
